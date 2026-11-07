@@ -1,0 +1,61 @@
+# Segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+build/
+
+# Modelos e dados (nunca no Git)
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.bin
+models/
+datasets/
+data/
+recordings/
+
+# Áudio e vídeo (voz e imagem são dados pessoais, nunca no Git)
+audio/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+*.webm
+*.mp4
+
+# Configuração local do Claude Code e MCP
+.claude/settings.local.json
+.mcp.json
+.playwright-mcp/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Experimentos locais e logs
+spikes/
+*.log

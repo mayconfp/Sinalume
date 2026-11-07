@@ -1,0 +1,46 @@
+[project]
+name = "sinalume-backend"
+version = "0.1.0"
+description = "API do Tradutor Libras"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.120",
+    "uvicorn[standard]>=0.38",
+    "pydantic-settings>=2.11",
+    "redis>=6",
+    "cryptography>=46",
+    # ML (ver docs/adr/006-glosa-por-regras.md)
+    "faster-whisper==1.2.1",
+    "av>=18,<19",
+    "vlibras-translator==1.3.3",
+    "spacy>=3.8,<3.9",
+    "pt-core-news-md",
+    "limits>=5.8,<6",
+    "httpx>=0.28,<1",
+]
+
+[project.optional-dependencies]
+# Modo neural do vlibras-translator: desligado por padrão (VLIBRAS_NEURAL_ENABLED).
+neural = [
+    "vlibras-translator[neural]==1.3.3",
+    "torch<2.16",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4",
+    "pytest-asyncio>=1.2",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+vlibras-translator = { index = "testpypi" }
+pt-core-news-md = { url = "https://github.com/explosion/spacy-models/releases/download/pt_core_news_md-3.8.0/pt_core_news_md-3.8.0-py3-none-any.whl" }
+
+# Índice explícito: só os pacotes listados em [tool.uv.sources] vêm daqui.
+[[tool.uv.index]]
+name = "testpypi"
+url = "https://test.pypi.org/simple/"
+explicit = true

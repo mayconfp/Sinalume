@@ -1,0 +1,288 @@
+"""App FastAPI: registro automático de routers, middlewares e headers de segurança."""
+
+import importlib
+import importlib.util
+import logging
+import pkgutil
+import re
+import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from src.core.config import Settings, get_settings, validate_critical_secrets
+from src.core.rate_limit import RateLimiter, RateLimitMiddleware
+from src.errors.router import (
+    internal_error_body,
+    payload_too_large_error,
+    register_exception_handlers,
+    validation_error,
+)
+from src.ml.registry import load_models
+
+logger = logging.getLogger("src.main")
+
+
+def _configure_logging() -> None:
+    """A aplicação configura o logger raiz antes de importar o vlibras-translator, cujo
+    `logging.basicConfig()` no import viraria o handler raiz (e duplicaria as mensagens).
+    Raiz em WARNING (bibliotecas), `src.*` em INFO. Sem dados pessoais nos logs."""
+    root = logging.getLogger()
+    if not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     [%(name)s] %(message)s"))
+        root.addHandler(handler)
+        root.setLevel(logging.WARNING)
+    logging.getLogger("src").setLevel(logging.INFO)
+
+
+_configure_logging()
+
+MODULE_PACKAGE = "src.module"
+CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+CORS_HEADERS = ["Content-Type", "X-CSRF-Token", "X-Request-ID"]
+_REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
+
+PERMISSIONS_POLICY = ", ".join(
+    [
+        "camera=(self)",
+        "microphone=(self)",
+        "accelerometer=()",
+        "autoplay=()",
+        "display-capture=()",
+        "encrypted-media=()",
+        "fullscreen=()",
+        "geolocation=()",
+        "gyroscope=()",
+        "magnetometer=()",
+        "midi=()",
+        "payment=()",
+        "picture-in-picture=()",
+        "publickey-credentials-get=()",
+        "screen-wake-lock=()",
+        "serial=()",
+        "usb=()",
+        "xr-spatial-tracking=()",
+    ]
+)
+
+
+def api_csp(nonce: str) -> str:
+    return (
+        "default-src 'none'; "
+        f"script-src 'nonce-{nonce}'; "
+        f"style-src 'nonce-{nonce}'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    )
+
+
+def docs_csp(nonce: str) -> str:
+    # Só em development. Swagger UI vem do CDN usado pelo FastAPI; sem unsafe-*.
+    return (
+        "default-src 'none'; "
+        f"script-src 'nonce-{nonce}' https://cdn.jsdelivr.net; "
+        "style-src https://cdn.jsdelivr.net; "
+        "img-src 'self' data: https://fastapi.tiangolo.com; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    )
+
+
+class SecurityMiddleware:
+    """O mais externo: ID de requisição, nonce, headers de segurança em toda resposta
+    (inclusive 413, 429 e 500) e o 500 genérico, sem detalhe da exceção."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        incoming = Headers(scope=scope).get("x-request-id", "")
+        request_id = incoming if _REQUEST_ID.fullmatch(incoming) else uuid4().hex
+        nonce = secrets.token_urlsafe(16)
+        state = scope.setdefault("state", {})
+        state["request_id"] = request_id
+        state["csp_nonce"] = nonce
+        started = False
+
+        async def send_with_headers(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+                headers = MutableHeaders(scope=message)
+                headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+                if "content-security-policy" not in headers:
+                    headers["Content-Security-Policy"] = api_csp(nonce)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                headers["Permissions-Policy"] = PERMISSIONS_POLICY
+                headers["Cache-Control"] = "no-store"
+                headers["X-Request-ID"] = request_id
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_headers)
+        except Exception as exc:  # noqa: BLE001 - fronteira final de erro
+            # Só o tipo e o ID: a mensagem da exceção pode conter dados do usuário.
+            logger.error("Erro não tratado: %s request_id=%s", type(exc).__name__, request_id)
+            if started:
+                return
+            response = JSONResponse(status_code=500, content=internal_error_body(request_id))
+            await response(scope, receive, send_with_headers)
+
+
+class BodyLimitMiddleware:
+    """Recusa corpos acima de MAX_BODY_BYTES: pelo Content-Length e, sem ele,
+    contando o corpo em streaming."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        declared = Headers(scope=scope).get("content-length")
+        if declared is not None:
+            if len(declared) > 20 or not declared.isdigit():
+                await self._reject(validation_error("Content-Length inválido"), scope, receive, send)
+                return
+            if int(declared) > self.max_bytes:
+                await self._reject(payload_too_large_error(), scope, receive, send)
+                return
+
+        received = 0
+        started = False
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    # HTTPException: o FastAPI a repassa intacta ao ler o corpo.
+                    raise payload_too_large_error()
+            return message
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracking_send)
+        except HTTPException as exc:
+            if exc.status_code != 413 or started:
+                raise
+            await self._reject(exc, scope, receive, send)
+
+    @staticmethod
+    async def _reject(exc: HTTPException, scope: Scope, receive: Receive, send: Send) -> None:
+        response = JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        await response(scope, receive, send)
+
+
+def include_module_routers(app: FastAPI, package: str = MODULE_PACKAGE) -> list[str]:
+    """Inclui src/module/<nome>/router.py. Fail-closed: erro de import derruba o startup."""
+    root = importlib.import_module(package)
+    included = []
+    for info in sorted(pkgutil.iter_modules(root.__path__), key=lambda item: item.name):
+        if not info.ispkg:
+            continue
+        module_name = f"{package}.{info.name}.router"
+        if importlib.util.find_spec(module_name) is None:
+            continue
+        module = importlib.import_module(module_name)
+        router = getattr(module, "router", None)
+        if not isinstance(router, APIRouter):
+            raise RuntimeError(f"{module_name} não define `router: APIRouter`")
+        app.include_router(router)
+        included.append(info.name)
+    return included
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings: Settings = app.state.settings
+    validate_critical_secrets(settings)
+    app.state.models = load_models(settings) if settings.ML_PRELOAD else None
+    logger.info("API pronta")
+    yield
+    app.state.models = None
+
+
+def _register_docs(app: FastAPI) -> None:
+    @app.get("/docs", include_in_schema=False)
+    async def swagger_ui(request: Request) -> HTMLResponse:
+        nonce = request.state.csp_nonce
+        page = get_swagger_ui_html(openapi_url="/openapi.json", title="Tradutor Libras - API")
+        html = bytes(page.body).decode("utf-8").replace("<script", f'<script nonce="{nonce}"')
+        return HTMLResponse(html, headers={"Content-Security-Policy": docs_csp(nonce)})
+
+
+def create_app(
+    settings: Settings | None = None,
+    module_package: str = MODULE_PACKAGE,
+    rate_limiter: RateLimiter | None = None,
+) -> FastAPI:
+    settings = settings or get_settings()
+    development = settings.ENVIRONMENT == "development"
+
+    app = FastAPI(
+        title="Tradutor Libras",
+        debug=False,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if development else None,
+    )
+    app.state.settings = settings
+    app.state.models = None
+    # `rate_limiter` só é injetado nos testes; o padrão segue o ambiente (Redis fora de test).
+    app.state.rate_limiter = rate_limiter or RateLimiter(
+        settings.rate_limit_storage_uri, settings.RATE_LIMIT_DEFAULT
+    )
+
+    register_exception_handlers(app)
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    if development:
+        _register_docs(app)
+
+    include_module_routers(app, module_package)
+
+    # add_middleware põe cada um por fora do anterior. Ordem final, de fora para dentro:
+    # Security -> BodyLimit -> CORS -> rate limit -> rotas.
+    app.add_middleware(RateLimitMiddleware, limiter=app.state.rate_limiter)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ALLOWED_ORIGINS,
+        allow_methods=CORS_METHODS,
+        allow_headers=CORS_HEADERS,
+        allow_credentials=True,
+        expose_headers=["X-Request-ID"],
+        max_age=600,
+    )
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.MAX_BODY_BYTES)
+    app.add_middleware(SecurityMiddleware)
+    return app
+
+
+app = create_app()

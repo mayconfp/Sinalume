@@ -1,0 +1,31 @@
+# Ambiente local de desenvolvimento.
+# Regras: nenhum valor de ambiente escrito aqui (tudo vem do .env via ${VAR:?}, que
+# falha se a variável faltar); Redis só em 127.0.0.1. Em produção, segredos via
+# Docker secrets (configurado na VPS).
+
+services:
+  redis:
+    image: ${REDIS_IMAGE:?defina REDIS_IMAGE no .env}
+    # Senha por variável de ambiente, não escrita aqui. Sem persistência: o rate limit
+    # não precisa sobreviver a um restart.
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --save '' --appendonly no --protected-mode yes
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env}
+    ports:
+      - "${REDIS_BIND_HOST:?defina REDIS_BIND_HOST no .env}:${REDIS_PORT:?defina REDIS_PORT no .env}:6379"
+    # Com o `sh -c`, o entrypoint oficial não troca de usuário: forçamos o usuário sem privilégio.
+    user: redis
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
