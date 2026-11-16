@@ -188,3 +188,28 @@ def test_rate_limit_default_invalido_e_rejeitado_na_config():
 
 def test_memory_limiter_dos_testes_nao_usa_redis():
     assert type(memory_limiter().storage).__name__ == "MemoryStorage"
+
+
+def test_middleware_identifica_o_usuario_pelo_jwt_do_cookie():
+    import uuid
+    from datetime import timedelta
+
+    from src.main import access_user_resolver
+    from src.util.jwt_utils import encode_access_token
+    from tests.conftest import make_settings
+
+    settings = make_settings()
+    user_id = uuid.uuid4()
+    token = encode_access_token(
+        secret=settings.JWT_SECRET_KEY.get_secret_value(), issuer=settings.JWT_ISSUER, audience=settings.JWT_AUDIENCE,
+        ttl=timedelta(minutes=5), user_id=user_id, session_id=uuid.uuid4(), role="USER",
+    )
+    resolve = access_user_resolver(settings)
+
+    def scope(cookie: str | None) -> dict:
+        headers = [(b"cookie", f"__Host-sl_at={cookie}".encode())] if cookie else []
+        return {"type": "http", "headers": headers}
+
+    assert resolve(scope(token)) == str(user_id)
+    assert resolve(scope(token[:-2] + "xx")) is None  # assinatura inválida não vira chave de usuário
+    assert resolve(scope(None)) is None

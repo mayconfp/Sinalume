@@ -18,6 +18,7 @@ from tests.conftest import (
     make_settings,
     memory_limiter,
     read_dotenv,
+    requires_db,
 )
 
 SECURITY_HEADERS = {
@@ -423,8 +424,26 @@ def test_compose_sem_valores_de_ambiente_escritos():
     assert '--requirepass "$$REDIS_PASSWORD"' in text
     for line in text.splitlines():
         if "PASSWORD:" in line or "AUTH:" in line:
-            assert "${REDIS_PASSWORD:?" in line, line.strip()
+            value = line.split(":", 1)[1].strip()
+            assert value.startswith("${") and ":?" in value, line.strip()
     assert "user: redis" in text
+
+
+def test_compose_todos_os_servicos_so_em_localhost_e_sem_root():
+    import yaml
+
+    services = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))["services"]
+    for name, service in services.items():
+        for port in service.get("ports", []):
+            assert port.startswith("${") and "_BIND_HOST:?" in port, (name, port)
+        assert service.get("user") not in (None, "root", "0"), name
+        assert service.get("read_only") is True, name
+        assert service.get("cap_drop") == ["ALL"], name
+        assert "no-new-privileges:true" in service.get("security_opt", []), name
+    env = read_dotenv(PROJECT_ROOT / ".env")
+    for key in ("REDIS_BIND_HOST", "POSTGRES_BIND_HOST", "MAILPIT_BIND_HOST"):
+        if key in env:
+            assert env[key] == "127.0.0.1", key
 
 
 def test_rate_limit_usa_o_armazenamento_do_ambiente(app):
@@ -433,3 +452,86 @@ def test_rate_limit_usa_o_armazenamento_do_ambiente(app):
         assert storage.startswith("Redis"), storage
     else:
         assert storage == "MemoryStorage"
+
+
+# --- Banco e auth (ver docs/architecture.md) -------------------------------------------------------------
+
+INIT_SCRIPT = PROJECT_ROOT / "docker" / "postgres" / "init" / "01-roles.sh"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"DATABASE_URL": "postgresql+asyncpg://sinalume_owner:x@127.0.0.1/db"}, "usuários diferentes"),
+        ({"DATABASE_URL": "postgresql+asyncpg://postgres:x@127.0.0.1/db"}, "superusuário"),
+        ({"DATABASE_URL": "postgresql://sinalume_app:x@127.0.0.1/db"}, "postgresql+asyncpg"),
+    ],
+)
+def test_startup_recusa_url_do_banco_insegura_sem_vazar_a_url(overrides, message):
+    with pytest.raises(ConfigError) as error:
+        validate_critical_secrets(make_settings(**overrides))
+    assert message in str(error.value)
+    assert "127.0.0.1" not in str(error.value) and ":x@" not in str(error.value)
+
+
+def test_producao_exige_link_https_e_smtp_com_tls():
+    with pytest.raises(ConfigError) as error:
+        validate_critical_secrets(_production_settings(APP_PUBLIC_URL="http://app.example.com"))
+    assert "APP_PUBLIC_URL" in str(error.value) and "SMTP_STARTTLS" in str(error.value)
+
+
+@pytest.mark.parametrize("value", ["app.example.com", "https://app.example.com/", "ftp://x"])
+def test_app_public_url_invalida_e_recusada(value):
+    with pytest.raises(Exception):
+        make_settings(APP_PUBLIC_URL=value)
+
+
+def test_postgres_sem_trust_e_com_scram():
+    import yaml
+
+    env = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))["services"]["postgres"]["environment"]
+    args = env["POSTGRES_INITDB_ARGS"].split()
+    assert sorted(args) == ["--auth-host=scram-sha-256", "--auth-local=scram-sha-256"]
+    assert "POSTGRES_HOST_AUTH_METHOD" not in env  # trocaria a linha `host all all all`
+    assert "trust" not in INIT_SCRIPT.read_text(encoding="utf-8")
+
+
+def test_init_do_postgres_limita_o_usuario_da_api():
+    script = INIT_SCRIPT.read_text(encoding="utf-8")
+    for setting in ("statement_timeout", "idle_in_transaction_session_timeout", "lock_timeout"):
+        assert f"ALTER ROLE sinalume_app SET {setting}" in script
+    assert "CONNECTION LIMIT :app_conn_limit" in script
+    assert "NOSUPERUSER NOBYPASSRLS" in script
+    assert "GRANT sinalume_owner" not in script  # a API nunca herda o dono
+
+
+SENSITIVE_MARKERS = ("$argon2", "password_hash", "token_hmac", "email_hmac", "family_id", "gAAAAA")
+
+
+@requires_db
+async def test_rotas_de_auth_nunca_devolvem_campos_internos(auth_client, auth_app):
+    from tests.auth_support import active_user, csrf, last_email, login, register, token_from, unique_email
+
+    email = await active_user(auth_client, auth_app)
+    responses = [
+        await register(auth_client, email),
+        await register(auth_client, unique_email(), password="curta"),
+        await login(auth_client, email, password="senha-errada-mas-longa"),
+        await auth_client.get("/auth/me"),
+        await auth_client.get("/auth/sessions"),
+        await auth_client.post("/auth/refresh", headers=csrf(auth_client)),
+        await auth_client.post("/auth/password/forgot", json={"email": email}),
+        await auth_client.post("/auth/password/reset", json={"token": "x" * 43, "new_password": "y" * 20}),
+        await auth_client.post("/auth/verify-email", json={"token": "x" * 43}),
+        await auth_client.post("/auth/logout"),
+        await auth_client.delete("/auth/sessions/00000000-0000-4000-8000-000000000000", headers=csrf(auth_client)),
+    ]
+    token = token_from(last_email(auth_app, "reset_password", to=email))
+    responses.append(
+        await auth_client.post("/auth/password/reset", json={"token": token, "new_password": "girassol-azul-trem-noturno"})
+    )
+    for response in responses:
+        assert response.status_code < 500, response.request.url
+        for marker in SENSITIVE_MARKERS:
+            assert marker not in response.text, (response.request.url, marker)
+        assert_security_headers(response)

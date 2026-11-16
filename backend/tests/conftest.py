@@ -4,11 +4,20 @@ Segredos gerados na hora (nunca fixos no código). Sem modelos: ML_PRELOAD=false
 - ENVIRONMENT=test (padrão): rate limit em memory://, sem Redis.
 - ENVIRONMENT=development: rate limit no Redis local; o REDIS_URL vem do .env da raiz
   (suba antes com `docker compose up -d redis`).
+- Banco: sinalume_test (DATABASE_TEST_URL / DATABASE_TEST_MIGRATION_URL do .env). A migração é
+  aplicada no início da sessão; cada teste de banco começa com as tabelas vazias (TRUNCATE como dono,
+  porque os services abrem as próprias transações e os testes de concorrência precisam de commits).
+  Sem o Postgres no ar, esses testes são pulados com o motivo.
 """
 
 import os
 import secrets
+import socket
+import subprocess
+import sys
 from pathlib import Path
+
+from sqlalchemy.engine import make_url
 
 from cryptography.fernet import Fernet
 
@@ -41,11 +50,41 @@ if TEST_ENVIRONMENT == "development":
 else:
     TEST_REDIS_URL = "redis://localhost:6379/0"  # não usado: test vai para memory://
 
+# Banco de teste (sinalume_test). Sem ele no .env, os testes de banco são pulados.
+_DOTENV = read_dotenv(PROJECT_ROOT / ".env")
+TEST_DATABASE_URL = _DOTENV.get("DATABASE_TEST_URL", "")
+TEST_DATABASE_MIGRATION_URL = _DOTENV.get("DATABASE_TEST_MIGRATION_URL", "")
+HAS_TEST_DATABASE = bool(TEST_DATABASE_URL and TEST_DATABASE_MIGRATION_URL)
+
+
+def _database_reachable() -> bool:
+    if not HAS_TEST_DATABASE:
+        return False
+    url = make_url(TEST_DATABASE_URL)
+    try:
+        with socket.create_connection((url.host or "127.0.0.1", url.port or 5432), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+DATABASE_AVAILABLE = _database_reachable()
+DATABASE_SKIP_REASON = (
+    "Postgres de teste indisponível: defina DATABASE_TEST_URL/DATABASE_TEST_MIGRATION_URL no .env "
+    "e suba com `docker compose up -d postgres`"
+)
+
 os.environ.update(
     {
         "ENVIRONMENT": TEST_ENVIRONMENT,
         "CORS_ALLOWED_ORIGINS": TEST_ORIGIN,
         "REDIS_URL": TEST_REDIS_URL,
+        "DATABASE_URL": TEST_DATABASE_URL or "postgresql+asyncpg://sinalume_app:x@127.0.0.1:1/indisponivel",
+        "DATABASE_MIGRATION_URL": TEST_DATABASE_MIGRATION_URL
+        or "postgresql+asyncpg://sinalume_owner:x@127.0.0.1:1/indisponivel",
+        "DB_POOL_SIZE": "3",
+        "DB_MAX_OVERFLOW": "2",
+        "APP_PUBLIC_URL": TEST_ORIGIN,
         "JWT_SECRET_KEY": secrets.token_urlsafe(48),
         "CSRF_SECRET_KEY": secrets.token_urlsafe(48),
         "HMAC_SECRET_KEY": secrets.token_urlsafe(48),
@@ -121,4 +160,103 @@ def app() -> FastAPI:
 async def client(app: FastAPI):
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+        yield http
+
+
+# --- Banco e auth ---------------------------------------------------------------------------------
+
+BACKEND_DIR = PROJECT_ROOT / "backend"
+AUTH_TABLES = "public.audit_events, public.auth_one_time_tokens, public.auth_sessions, public.users"
+STRONG_PASSWORD = "cavalo-correto-bateria-grampo"
+requires_db = pytest.mark.skipif(not DATABASE_AVAILABLE, reason=DATABASE_SKIP_REASON)
+
+
+@pytest.fixture(scope="session")
+def migrated_database() -> None:
+    """`alembic upgrade head` no sinalume_test, num processo à parte (o env.py usa asyncio.run)."""
+    if not DATABASE_AVAILABLE:
+        pytest.skip(DATABASE_SKIP_REASON)
+    env = {
+        **os.environ,
+        "DATABASE_MIGRATION_URL": TEST_DATABASE_MIGRATION_URL,
+        "DATABASE_URL": TEST_DATABASE_URL,
+        "PYTHONIOENCODING": "utf-8",
+    }
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=BACKEND_DIR, env=env, capture_output=True, encoding="utf-8", timeout=120,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+
+
+@pytest.fixture
+async def owner_engine(migrated_database):
+    from sqlalchemy import pool
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(TEST_DATABASE_MIGRATION_URL, poolclass=pool.NullPool)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def app_engine(migrated_database):
+    """Conexão direta como sinalume_app (o usuário da API), para os testes de RLS e grants."""
+    from sqlalchemy import pool
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=pool.NullPool)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def clean_db(owner_engine) -> None:
+    from sqlalchemy import text
+
+    async with owner_engine.begin() as conn:
+        await conn.execute(text(f"TRUNCATE {AUTH_TABLES} CASCADE"))
+
+
+def auth_settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "RATE_LIMIT_DEFAULT": "1000/minute",
+        "AUTH_LOGIN_RATE_LIMIT": "1000/minute",
+        "AUTH_REGISTER_RATE_LIMIT": "1000/minute",
+        "AUTH_FORGOT_RATE_LIMIT": "1000/minute",
+        "AUTH_REFRESH_RATE_LIMIT": "1000/minute",
+    }
+    values.update(overrides)
+    return make_settings(**values)
+
+
+@pytest.fixture
+def auth_settings_overrides() -> dict[str, object]:
+    """Sobrescreva no teste (ou num módulo) para mudar a config do auth_app."""
+    return {}
+
+
+@pytest.fixture
+async def auth_app(clean_db, auth_settings_overrides):
+    from src.util.email import MemoryEmailSender
+
+    application = create_app(
+        auth_settings(**auth_settings_overrides),
+        rate_limiter=RateLimiter("async+memory://", "1000/minute"),
+        email_sender=MemoryEmailSender(),
+    )
+    await application.state.kv.reset()
+    async with application.router.lifespan_context(application):
+        yield application
+
+
+def make_client(application: FastAPI, ip: str = "127.0.0.1") -> httpx.AsyncClient:
+    # https: os cookies Secure só voltam em https. Origin da lista do CORS (CSRF de login).
+    transport = httpx.ASGITransport(app=application, raise_app_exceptions=False, client=(ip, 50000))
+    return httpx.AsyncClient(transport=transport, base_url="https://testserver", headers={"Origin": TEST_ORIGIN})
+
+
+@pytest.fixture
+async def auth_client(auth_app):
+    async with make_client(auth_app) as http:
         yield http

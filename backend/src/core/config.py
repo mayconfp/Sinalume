@@ -52,6 +52,37 @@ class Settings(BaseSettings):
     CORS_ALLOWED_ORIGINS: Annotated[list[str], NoDecode]
     REDIS_URL: str = Field(min_length=1, max_length=512)
 
+    # API: sinalume_app (privilégio mínimo). Migrações: sinalume_owner. Ver docs/architecture.md.
+    DATABASE_URL: SecretStr
+    DATABASE_MIGRATION_URL: SecretStr
+    # Pool por processo. O CONNECTION LIMIT do sinalume_app (docker/postgres/init/01-roles.sh) é
+    # API_WORKERS x (DB_POOL_SIZE + DB_MAX_OVERFLOW) + margem pequena (conferido em teste).
+    DB_POOL_SIZE: int = Field(default=5, ge=1, le=50)
+    DB_MAX_OVERFLOW: int = Field(default=5, ge=0, le=50)
+    DB_POOL_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=60)
+
+    # Auth (ver docs/architecture.md)
+    APP_PUBLIC_URL: str = Field(min_length=1, max_length=256)
+    JWT_ISSUER: str = Field(default="sinalume-api", min_length=1, max_length=64)
+    JWT_AUDIENCE: str = Field(default="sinalume-app", min_length=1, max_length=64)
+    ACCESS_TOKEN_TTL_MINUTES: int = Field(default=10, ge=1, le=30)
+    REFRESH_TOKEN_TTL_DAYS: int = Field(default=14, ge=1, le=30)  # a função do banco recusa > 30
+    ACCOUNT_DELETION_GRACE_DAYS: int = Field(default=30, ge=1, le=365)
+    TERMS_VERSION: str = Field(default="2026-11", min_length=1, max_length=32)
+    AUTH_LOGIN_RATE_LIMIT: str = Field(default="10/minute", max_length=64)
+    AUTH_REGISTER_RATE_LIMIT: str = Field(default="5/hour", max_length=64)
+    AUTH_FORGOT_RATE_LIMIT: str = Field(default="3/hour", max_length=64)
+    AUTH_REFRESH_RATE_LIMIT: str = Field(default="30/minute", max_length=64)
+
+    # E-mail transacional (dev: Mailpit). Em produção, STARTTLS obrigatório.
+    SMTP_HOST: str = Field(default="127.0.0.1", min_length=1, max_length=255)
+    SMTP_PORT: int = Field(default=1025, ge=1, le=65535)
+    SMTP_USER: str = Field(default="", max_length=255)
+    SMTP_PASSWORD: SecretStr = SecretStr("")
+    SMTP_FROM: str = Field(default="no-reply@sinalume.local", min_length=3, max_length=254)
+    SMTP_STARTTLS: bool = False
+    SMTP_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=60)
+
     JWT_SECRET_KEY: SecretStr
     CSRF_SECRET_KEY: SecretStr
     HMAC_SECRET_KEY: SecretStr
@@ -86,7 +117,21 @@ class Settings(BaseSettings):
                 raise ValueError("origem não pode terminar com '/'")
         return origins
 
-    @field_validator("RATE_LIMIT_DEFAULT")
+    @field_validator("APP_PUBLIC_URL")
+    @classmethod
+    def _check_public_url(cls, value: str) -> str:
+        # Base fixa dos links de e-mail (nunca o Host da requisição: anti host-header injection).
+        if not value.startswith(("http://", "https://")) or value.endswith("/"):
+            raise ValueError("use http(s)://host[:porta], sem '/' no final")
+        return value
+
+    @field_validator(
+        "RATE_LIMIT_DEFAULT",
+        "AUTH_LOGIN_RATE_LIMIT",
+        "AUTH_REGISTER_RATE_LIMIT",
+        "AUTH_FORGOT_RATE_LIMIT",
+        "AUTH_REFRESH_RATE_LIMIT",
+    )
     @classmethod
     def _check_rate_limit(cls, value: str) -> str:
         from limits import parse
@@ -137,6 +182,30 @@ def _fernet_problems(value: str) -> list[str]:
     return problems
 
 
+SUPERUSER_NAMES = {"postgres"}
+
+
+def _database_problems(settings: Settings) -> list[str]:
+    """As mensagens citam só nomes de variáveis e de usuários, nunca a URL (que tem senha)."""
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import ArgumentError
+
+    try:
+        app_url = make_url(settings.DATABASE_URL.get_secret_value())
+        migration_url = make_url(settings.DATABASE_MIGRATION_URL.get_secret_value())
+    except ArgumentError:
+        return ["DATABASE_URL/DATABASE_MIGRATION_URL: formato inválido"]
+    problems = []
+    for name, url in (("DATABASE_URL", app_url), ("DATABASE_MIGRATION_URL", migration_url)):
+        if url.drivername != "postgresql+asyncpg":
+            problems.append(f"{name}: use o driver postgresql+asyncpg")
+    if app_url == migration_url or app_url.username == migration_url.username:
+        problems.append("DATABASE_URL e DATABASE_MIGRATION_URL precisam usar usuários diferentes")
+    if (app_url.username or "") in SUPERUSER_NAMES:
+        problems.append("DATABASE_URL: a API não pode conectar como superusuário")
+    return problems
+
+
 def validate_critical_secrets(settings: Settings) -> None:
     """Confere segredos e regras de produção. Reporta todos os problemas de uma vez."""
     problems: list[str] = []
@@ -154,11 +223,17 @@ def validate_critical_secrets(settings: Settings) -> None:
 
     problems.extend(_fernet_problems(settings.FERNET_KEYS.get_secret_value()))
 
+    problems.extend(_database_problems(settings))
+
     if settings.is_production:
         if any(not origin.startswith("https://") for origin in settings.CORS_ALLOWED_ORIGINS):
             problems.append("CORS_ALLOWED_ORIGINS: em produção, só origens https://")
         if not settings.REDIS_URL.startswith(("redis://", "rediss://")):
             problems.append("REDIS_URL: em produção, precisa ser uma URL redis:// ou rediss://")
+        if not settings.APP_PUBLIC_URL.startswith("https://"):
+            problems.append("APP_PUBLIC_URL: em produção, precisa ser https://")
+        if not settings.SMTP_STARTTLS:
+            problems.append("SMTP_STARTTLS: em produção, o envio de e-mail exige TLS")
 
     if problems:
         raise ConfigError("Configuração inválida:\n- " + "\n- ".join(problems))

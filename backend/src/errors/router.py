@@ -43,8 +43,11 @@ def payload_too_large_error(detail: str = "Corpo da requisição muito grande") 
     return HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=detail)
 
 
-def too_many_requests_error(detail: str = "Muitas requisições. Tente mais tarde") -> HTTPException:
-    return HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=detail)
+def too_many_requests_error(
+    detail: str = "Muitas requisições. Tente mais tarde", retry_after: int | None = None
+) -> HTTPException:
+    headers = {"Retry-After": str(max(1, retry_after))} if retry_after else None
+    return HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=detail, headers=headers)
 
 
 def service_unavailable_error(detail: str = "Serviço indisponível") -> HTTPException:
@@ -82,7 +85,16 @@ async def _validation_exception_handler(
     )
 
 
+async def _store_unavailable_handler(request: Request, exc: Exception) -> JSONResponse:
+    # Redis (força bruta/denylist) fora do ar: fail-closed, sem detalhe do erro.
+    logger.error("Armazenamento de sessão indisponível: %s", type(exc).__name__)
+    return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content={"detail": "Serviço indisponível"})
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """O 500 genérico fica no SecurityMiddleware e o 429/503 do rate limit no
     RateLimitMiddleware (ver main.py), para receberem os headers de segurança."""
+    from src.core.kv import KeyValueUnavailableError
+
     app.add_exception_handler(RequestValidationError, _validation_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(KeyValueUnavailableError, _store_unavailable_handler)

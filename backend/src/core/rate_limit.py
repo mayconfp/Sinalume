@@ -7,6 +7,7 @@ funciona com streaming e WebSocket. Usa só a API pública (assíncrona) do `lim
 import logging
 import math
 import time
+from collections.abc import Callable
 
 from limits import RateLimitItem, parse
 from limits.aio.strategies import FixedWindowRateLimiter
@@ -25,7 +26,7 @@ NAMESPACE = "global"
 def rate_limit_keys(scope: Scope) -> list[str]:
     """Chaves contadas em separado: sempre o IP e, com usuário autenticado, também o usuário.
 
-    `user_id` em `scope["state"]` é preenchido pelo auth/ (próxima etapa)."""
+    `user_id` em `scope["state"]` vem do `user_resolver` do middleware (JWT do cookie de access)."""
     client = scope.get("client")
     keys = [f"ip:{client[0] if client else 'desconhecido'}"]
     user_id = scope.get("state", {}).get("user_id")
@@ -57,14 +58,22 @@ class RateLimiter:
 
 
 class RateLimitMiddleware:
-    def __init__(self, app: ASGIApp, limiter: RateLimiter) -> None:
+    def __init__(
+        self, app: ASGIApp, limiter: RateLimiter, user_resolver: Callable[[Scope], str | None] | None = None
+    ) -> None:
         self.app = app
         self.limiter = limiter
+        self.user_resolver = user_resolver
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
+
+        if self.user_resolver is not None:
+            user_id = self.user_resolver(scope)
+            if user_id:
+                scope.setdefault("state", {})["user_id"] = user_id
 
         try:
             retry_after = await self.limiter.check(rate_limit_keys(scope))

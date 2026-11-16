@@ -18,7 +18,9 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.core.config import Settings, get_settings, validate_critical_secrets
+from src.core.kv import KeyValueStore, create_store
 from src.core.rate_limit import RateLimiter, RateLimitMiddleware
+from src.db.session import DatabaseSessionManager
 from src.errors.router import (
     internal_error_body,
     payload_too_large_error,
@@ -26,6 +28,10 @@ from src.errors.router import (
     validation_error,
 )
 from src.ml.registry import load_models
+from src.module.auth.security import ACCESS_COOKIE
+from src.util.crypto import Crypto
+from src.util.email import EmailSender, MemoryEmailSender, SmtpEmailSender
+from src.util.jwt_utils import InvalidAccessToken, decode_access_token
 
 logger = logging.getLogger("src.main")
 
@@ -215,14 +221,76 @@ def include_module_routers(app: FastAPI, package: str = MODULE_PACKAGE) -> list[
     return included
 
 
+def create_database(settings: Settings) -> DatabaseSessionManager:
+    return DatabaseSessionManager(
+        settings.DATABASE_URL.get_secret_value(),
+        {
+            "pool_size": settings.DB_POOL_SIZE,
+            "max_overflow": settings.DB_MAX_OVERFLOW,
+            "pool_timeout": settings.DB_POOL_TIMEOUT_SECONDS,
+        },
+    )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     validate_critical_secrets(settings)
+    app.state.crypto = Crypto(settings.HMAC_SECRET_KEY.get_secret_value(), settings.FERNET_KEYS.get_secret_value())
+    db = create_database(settings)
+    try:
+        # Fail-closed: a API não sobe se o usuário do banco puder contornar o RLS.
+        await db.assert_least_privilege()
+    except BaseException:
+        await db.close()
+        raise
+    app.state.db = db
     app.state.models = load_models(settings) if settings.ML_PRELOAD else None
     logger.info("API pronta")
-    yield
-    app.state.models = None
+    try:
+        yield
+    finally:
+        app.state.models = None
+        app.state.db = None
+        await db.close()
+        await app.state.kv.close()
+
+
+def access_user_resolver(settings: Settings):
+    """Para a chave `user:<uuid>` do rate limit: só a assinatura do JWT do cookie, sem banco
+    (a denylist e a conta são conferidas depois, no CurrentUserDep)."""
+    from starlette.requests import HTTPConnection
+
+    def resolve(scope: Scope) -> str | None:
+        token = HTTPConnection(scope).cookies.get(ACCESS_COOKIE)
+        if not token:
+            return None
+        try:
+            claims = decode_access_token(
+                token,
+                secret=settings.JWT_SECRET_KEY.get_secret_value(),
+                issuer=settings.JWT_ISSUER,
+                audience=settings.JWT_AUDIENCE,
+            )
+        except InvalidAccessToken:
+            return None
+        return str(claims.user_id)
+
+    return resolve
+
+
+def default_email_sender(settings: Settings) -> EmailSender:
+    if settings.ENVIRONMENT == "test":
+        return MemoryEmailSender()
+    return SmtpEmailSender(
+        host=settings.SMTP_HOST,
+        port=settings.SMTP_PORT,
+        sender=settings.SMTP_FROM,
+        user=settings.SMTP_USER,
+        password=settings.SMTP_PASSWORD.get_secret_value(),
+        starttls=settings.SMTP_STARTTLS,
+        timeout=settings.SMTP_TIMEOUT_SECONDS,
+    )
 
 
 def _register_docs(app: FastAPI) -> None:
@@ -238,6 +306,8 @@ def create_app(
     settings: Settings | None = None,
     module_package: str = MODULE_PACKAGE,
     rate_limiter: RateLimiter | None = None,
+    kv_store: KeyValueStore | None = None,
+    email_sender: EmailSender | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     development = settings.ENVIRONMENT == "development"
@@ -256,6 +326,11 @@ def create_app(
     app.state.rate_limiter = rate_limiter or RateLimiter(
         settings.rate_limit_storage_uri, settings.RATE_LIMIT_DEFAULT
     )
+    # Força bruta e denylist: Redis fora de test. Banco e Crypto entram no lifespan.
+    app.state.kv = kv_store or create_store(settings.ENVIRONMENT, settings.REDIS_URL)
+    app.state.email_sender = email_sender or default_email_sender(settings)
+    app.state.db = None
+    app.state.crypto = None
 
     register_exception_handlers(app)
 
@@ -270,7 +345,9 @@ def create_app(
 
     # add_middleware põe cada um por fora do anterior. Ordem final, de fora para dentro:
     # Security -> BodyLimit -> CORS -> rate limit -> rotas.
-    app.add_middleware(RateLimitMiddleware, limiter=app.state.rate_limiter)
+    app.add_middleware(
+        RateLimitMiddleware, limiter=app.state.rate_limiter, user_resolver=access_user_resolver(settings)
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ALLOWED_ORIGINS,

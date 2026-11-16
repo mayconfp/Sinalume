@@ -1,6 +1,6 @@
 # Ambiente local de desenvolvimento.
 # Regras: nenhum valor de ambiente escrito aqui (tudo vem do .env via ${VAR:?}, que
-# falha se a variável faltar); Redis só em 127.0.0.1. Em produção, segredos via
+# falha se a variável faltar); serviços só em 127.0.0.1. Em produção, segredos via
 # Docker secrets (configurado na VPS).
 
 services:
@@ -29,3 +29,52 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
+
+  postgres:
+    image: ${POSTGRES_IMAGE:?defina POSTGRES_IMAGE no .env}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD:?defina POSTGRES_MIGRATION_PASSWORD no .env}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?defina POSTGRES_APP_PASSWORD no .env}
+      POSTGRES_APP_CONNECTION_LIMIT: ${POSTGRES_APP_CONNECTION_LIMIT:?defina POSTGRES_APP_CONNECTION_LIMIT no .env}
+      # Política fixa (não varia por ambiente, por isso não vem do .env): sem `trust` em
+      # nenhuma linha do pg_hba, nem socket local nem 127.0.0.1 de dentro do container.
+      POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256 --auth-host=scram-sha-256"
+    ports:
+      - "${POSTGRES_BIND_HOST:?defina POSTGRES_BIND_HOST no .env}:${POSTGRES_PORT:?defina POSTGRES_PORT no .env}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    # Roda direto como o usuário do Postgres: o entrypoint não precisa de root nem de capabilities.
+    user: postgres
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  mailpit:
+    # Só desenvolvimento: recebe os e-mails de verificação e reset localmente.
+    image: ${MAILPIT_IMAGE:?defina MAILPIT_IMAGE no .env}
+    ports:
+      - "${MAILPIT_BIND_HOST:?defina MAILPIT_BIND_HOST no .env}:${MAILPIT_SMTP_PORT:?defina MAILPIT_SMTP_PORT no .env}:1025"
+      - "${MAILPIT_BIND_HOST:?defina MAILPIT_BIND_HOST no .env}:${MAILPIT_UI_PORT:?defina MAILPIT_UI_PORT no .env}:8025"
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
