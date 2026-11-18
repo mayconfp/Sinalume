@@ -27,11 +27,13 @@ from src.errors.router import (
     register_exception_handlers,
     validation_error,
 )
+from src.ml.executor import InferenceExecutor
 from src.ml.registry import load_models
 from src.module.auth.security import ACCESS_COOKIE
 from src.util.crypto import Crypto
 from src.util.email import EmailSender, MemoryEmailSender, SmtpEmailSender
 from src.util.jwt_utils import InvalidAccessToken, decode_access_token
+from src.web.frontend import mount_frontend
 
 logger = logging.getLogger("src.main")
 
@@ -52,6 +54,9 @@ def _configure_logging() -> None:
 _configure_logging()
 
 MODULE_PACKAGE = "src.module"
+ASSETS_PREFIX = "/assets/"
+# Rotas que recebem áudio no corpo bruto: limite SPEECH_MAX_BYTES em vez de MAX_BODY_BYTES.
+AUDIO_ROUTES = ("/speech/transcribe", "/speech/gloss")
 CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 CORS_HEADERS = ["Content-Type", "X-CSRF-Token", "X-Request-ID"]
 _REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
@@ -131,9 +136,15 @@ class SecurityMiddleware:
                     headers["Content-Security-Policy"] = api_csp(nonce)
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["X-Frame-Options"] = "DENY"
-                headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                # O index.html do app usa "same-origin" (mais estrito); o resto, o padrão.
+                if "referrer-policy" not in headers:
+                    headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
                 headers["Permissions-Policy"] = PERMISSIONS_POLICY
-                headers["Cache-Control"] = "no-store"
+                headers["Cross-Origin-Opener-Policy"] = "same-origin"
+                headers["Cross-Origin-Resource-Policy"] = "same-origin"
+                # Só os /assets/ do build (nome com hash) podem ficar em cache; o resto é no-store.
+                if not (scope["path"].startswith(ASSETS_PREFIX) and "cache-control" in headers):
+                    headers["Cache-Control"] = "no-store"
                 headers["X-Request-ID"] = request_id
             await send(message)
 
@@ -149,24 +160,28 @@ class SecurityMiddleware:
 
 
 class BodyLimitMiddleware:
-    """Recusa corpos acima de MAX_BODY_BYTES: pelo Content-Length e, sem ele,
-    contando o corpo em streaming."""
+    """Recusa corpos acima do limite: pelo Content-Length e, sem ele, contando o corpo em streaming.
 
-    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+    `max_bytes` vale para todas as rotas; `route_limits` dá um limite próprio a caminhos exatos
+    (ex.: as rotas de áudio, que aceitam mais que o JSON comum)."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int, route_limits: dict[str, int] | None = None) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.route_limits = dict(route_limits or {})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
+        max_bytes = self.route_limits.get(scope["path"], self.max_bytes)
         declared = Headers(scope=scope).get("content-length")
         if declared is not None:
             if len(declared) > 20 or not declared.isdigit():
                 await self._reject(validation_error("Content-Length inválido"), scope, receive, send)
                 return
-            if int(declared) > self.max_bytes:
+            if int(declared) > max_bytes:
                 await self._reject(payload_too_large_error(), scope, receive, send)
                 return
 
@@ -178,7 +193,7 @@ class BodyLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_bytes:
+                if received > max_bytes:
                     # HTTPException: o FastAPI a repassa intacta ao ler o corpo.
                     raise payload_too_large_error()
             return message
@@ -245,12 +260,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await db.close()
         raise
     app.state.db = db
-    app.state.models = load_models(settings) if settings.ML_PRELOAD else None
+    executor = InferenceExecutor(settings.ML_MAX_WORKERS)
+    try:
+        app.state.models = load_models(settings) if settings.ML_PRELOAD else None
+    except BaseException:
+        executor.shutdown()
+        await db.close()
+        raise
+    app.state.ml_executor = executor
     logger.info("API pronta")
     try:
         yield
     finally:
         app.state.models = None
+        app.state.ml_executor = None
+        executor.shutdown()
         app.state.db = None
         await db.close()
         await app.state.kv.close()
@@ -331,6 +355,7 @@ def create_app(
     app.state.email_sender = email_sender or default_email_sender(settings)
     app.state.db = None
     app.state.crypto = None
+    app.state.ml_executor = None
 
     register_exception_handlers(app)
 
@@ -342,6 +367,8 @@ def create_app(
         _register_docs(app)
 
     include_module_routers(app, module_package)
+    if settings.FRONTEND_DIST_DIR is not None and settings.PLAYER_ORIGIN is not None:
+        mount_frontend(app, settings.FRONTEND_DIST_DIR, settings.PLAYER_ORIGIN)
 
     # add_middleware põe cada um por fora do anterior. Ordem final, de fora para dentro:
     # Security -> BodyLimit -> CORS -> rate limit -> rotas.
@@ -357,7 +384,11 @@ def create_app(
         expose_headers=["X-Request-ID"],
         max_age=600,
     )
-    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.MAX_BODY_BYTES)
+    app.add_middleware(
+        BodyLimitMiddleware,
+        max_bytes=settings.MAX_BODY_BYTES,
+        route_limits={path: settings.SPEECH_MAX_BYTES for path in AUDIO_ROUTES},
+    )
     app.add_middleware(SecurityMiddleware)
     return app
 

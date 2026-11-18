@@ -225,6 +225,8 @@ def auth_settings(**overrides: object) -> Settings:
         "AUTH_REGISTER_RATE_LIMIT": "1000/minute",
         "AUTH_FORGOT_RATE_LIMIT": "1000/minute",
         "AUTH_REFRESH_RATE_LIMIT": "1000/minute",
+        # O mínimo aceito, para a suíte não esperar 400 ms a cada cadastro; os testes de tempo sobem.
+        "AUTH_MIN_RESPONSE_MS": 100,
     }
     values.update(overrides)
     return make_settings(**values)

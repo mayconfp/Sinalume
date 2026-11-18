@@ -4,6 +4,7 @@ import asyncio
 import os
 import statistics
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -81,34 +82,92 @@ def _comparable_headers(response: httpx.Response) -> dict[str, str]:
     return {key: value for key, value in response.headers.items() if key not in ignored}
 
 
+# Anti-enumeração por tempo (docs/adr/010-respostas-de-auth-em-tempo-constante.md): o tempo mínimo de teste domina o tempo
+# de resposta, então o ruído da máquina (e do runner do CI) fica pequeno perto dele.
+TIMING_MIN_MS = 300
+TIMING = pytest.mark.parametrize("auth_settings_overrides", [{"AUTH_MIN_RESPONSE_MS": TIMING_MIN_MS}])
+# O relógio do event loop pode disparar a espera até uma resolução de clock antes (~16 ms no Windows).
+CLOCK_SLACK = 0.03
+
+
+async def _timed_rounds(
+    calls: dict[str, Callable[[], Awaitable[httpx.Response]]],
+    rounds: int = 12,
+    between: Callable[[], Awaitable[None]] | None = None,
+) -> tuple[dict[str, list[float]], dict[str, httpx.Response]]:
+    """Chamadas intercaladas (o ruído afeta os dois lados igual), depois de um aquecimento."""
+    for call in calls.values():
+        await call()
+    durations: dict[str, list[float]] = {kind: [] for kind in calls}
+    last: dict[str, httpx.Response] = {}
+    for _ in range(rounds):
+        if between is not None:
+            await between()
+        for kind, call in calls.items():
+            started = time.perf_counter()
+            last[kind] = await call()
+            durations[kind].append(time.perf_counter() - started)
+    return durations, last
+
+
+def _assert_same_time(name: str, durations: dict[str, list[float]], tolerance: float) -> None:
+    medians = {kind: statistics.median(values) for kind, values in durations.items()}
+    print(f"{name}: " + ", ".join(f"{kind}={value * 1000:.1f} ms" for kind, value in medians.items()))
+    low, high = min(medians.values()), max(medians.values())
+    assert (high - low) / high < tolerance, medians
+
+
+@TIMING
 async def test_cadastro_existente_ou_novo_tem_mesma_resposta_e_mesmo_tempo(auth_client, auth_app):
-    """Anti-enumeração: o e-mail existente é detectado pela função auth_lookup_by_email (sem SELECT
-    em email_hmac) e os dois caminhos fazem o mesmo trabalho caro (Argon2) e respondem igual."""
+    """O e-mail existente é detectado pela função auth_lookup_by_email (sem SELECT em email_hmac)
+    e os dois caminhos respondem igual, depois do tempo mínimo."""
     existing = unique_email("existente")
     assert (await register(auth_client, existing)).status_code == 202
-    for _ in range(2):  # aquecimento (pool de conexões, hash fictício)
-        await register(auth_client, unique_email())
-        await register(auth_client, existing)
-
-    durations: dict[str, list[float]] = {"novo": [], "existente": []}
-    responses: dict[str, list[httpx.Response]] = {"novo": [], "existente": []}
-    for _ in range(7):  # intercalados, para o ruído da máquina afetar os dois lados igual
-        for kind, email in (("novo", unique_email()), ("existente", existing)):
-            started = time.perf_counter()
-            response = await register(auth_client, email)
-            durations[kind].append(time.perf_counter() - started)
-            responses[kind].append(response)
-
-    new, old = responses["novo"][-1], responses["existente"][-1]
+    durations, last = await _timed_rounds(
+        {"novo": lambda: register(auth_client, unique_email()), "existente": lambda: register(auth_client, existing)}
+    )
+    new, old = last["novo"], last["existente"]
     assert new.status_code == old.status_code == 202
     assert new.content == old.content
     assert _comparable_headers(new) == _comparable_headers(old)
+    assert min(min(values) for values in durations.values()) >= TIMING_MIN_MS / 1000 - CLOCK_SLACK
+    _assert_same_time("cadastro", durations, 0.10)
 
-    median_new = statistics.median(durations["novo"])
-    median_old = statistics.median(durations["existente"])
-    print(f"cadastro: mediana novo={median_new * 1000:.1f} ms, existente={median_old * 1000:.1f} ms")
-    # O Argon2 (~100 ms) domina; a diferença dos INSERTs tem de ficar no ruído.
-    assert abs(median_new - median_old) / max(median_new, median_old) < 0.25, (median_new, median_old)
+
+@TIMING
+async def test_esqueci_a_senha_existente_ou_nao_no_mesmo_tempo(auth_client, auth_app):
+    """Sem o tempo mínimo, o e-mail inexistente respondia logo depois da consulta (~10 ms)."""
+    email = await active_user(auth_client, auth_app)
+
+    def forgot(address: str) -> Awaitable[httpx.Response]:
+        return auth_client.post("/auth/password/forgot", json={"email": address})
+
+    durations, last = await _timed_rounds(
+        {"existente": lambda: forgot(email), "inexistente": lambda: forgot(unique_email("ninguem"))}
+    )
+    assert last["existente"].status_code == last["inexistente"].status_code == 202
+    assert last["existente"].content == last["inexistente"].content
+    assert _comparable_headers(last["existente"]) == _comparable_headers(last["inexistente"])
+    assert min(min(values) for values in durations.values()) >= TIMING_MIN_MS / 1000 - CLOCK_SLACK
+    _assert_same_time("esqueci a senha", durations, 0.10)
+
+
+async def test_login_inexistente_ou_senha_errada_no_mesmo_tempo(auth_client, auth_app):
+    """O login não usa o tempo mínimo: o e-mail inexistente passa pelo Argon2 com um hash fictício,
+    então os dois caminhos fazem o mesmo trabalho caro."""
+    email = await active_user(auth_client, auth_app)
+    durations, last = await _timed_rounds(
+        {
+            "inexistente": lambda: login(auth_client, unique_email("ninguem"), password="senha-errada-mas-longa"),
+            "senha errada": lambda: login(auth_client, email, password="senha-errada-mas-longa"),
+        },
+        # Zera o bloqueio por e-mail e por IP: o teste mede o tempo, não o bloqueio.
+        between=auth_app.state.kv.reset,
+    )
+    assert last["inexistente"].status_code == last["senha errada"].status_code == 401
+    assert last["inexistente"].content == last["senha errada"].content
+    # Sem o tempo mínimo, o Argon2 (~100 ms) domina e o ruído pesa mais: tolerância maior.
+    _assert_same_time("login", durations, 0.25)
 
 
 async def test_cadastro_com_role_no_corpo_da_422(auth_client, owner_engine):

@@ -43,6 +43,16 @@ def payload_too_large_error(detail: str = "Corpo da requisição muito grande") 
     return HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=detail)
 
 
+def unsupported_media_type_error(detail: str = "Formato não suportado") -> HTTPException:
+    return HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=detail)
+
+
+def field_validation_error(*loc: str | int, error_type: str = "value_error") -> RequestValidationError:
+    """422 no mesmo formato do validador do Pydantic, para limites conferidos fora do schema
+    (ex.: um limite que vem da configuração). Sem o valor enviado."""
+    return RequestValidationError([{"loc": loc, "type": error_type}])
+
+
 def too_many_requests_error(
     detail: str = "Muitas requisições. Tente mais tarde", retry_after: int | None = None
 ) -> HTTPException:

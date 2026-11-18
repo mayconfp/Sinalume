@@ -1,0 +1,19 @@
+/**
+ * Rotas do app. A API serve o index.html só nestas (backend/src/web/frontend.py, APP_ROUTES);
+ * um teste do backend confere que as duas listas são iguais.
+ */
+export const ROTAS = {
+  inicio: "/",
+  entrar: "/entrar",
+  cadastro: "/cadastro",
+  verificarEmail: "/verificar-email",
+  falar: "/falar",
+  termos: "/termos",
+  creditos: "/creditos",
+  esqueciSenha: "/esqueci-a-senha",
+  redefinirSenha: "/redefinir-senha",
+} as const;
+
+export type Rota = (typeof ROTAS)[keyof typeof ROTAS];
+
+export const TODAS_AS_ROTAS: readonly string[] = Object.values(ROTAS);

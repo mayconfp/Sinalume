@@ -1,0 +1,40 @@
+/* Tokens do Sinalume (docs/architecture.md). Contrastes conferidos no plano. */
+:root {
+  /* Paleta */
+  --anil: #14213d; /* texto, moldura do palco, contorno de foco (14,7:1 sobre Papel) */
+  --papel: #f3f6fa; /* fundo frio */
+  --turquesa: #00707a; /* ação principal e links (branco sobre ela 5,8:1) */
+  --turquesa-escura: #005961; /* hover/ativo da ação principal */
+  --lume: #ffc83d; /* a luz: borda do palco e foco sobre Anil. Nunca texto sobre claro */
+  --sinal: #b3261e; /* gravando e erro (6,0:1 sobre Papel) */
+  --grafite: #4a5568; /* texto secundário (6,9:1 sobre Papel) */
+  --branco: #ffffff;
+  --linha: #c9d2de; /* bordas de campos (com o rótulo sempre visível) */
+
+  /* Tipografia: uma família, escala 1,25 a partir de 18 px */
+  --fonte: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --t-0: 1rem;
+  --t-1: 1.25rem;
+  --t-2: 1.5625rem;
+  --t-3: 1.953rem;
+  --t-4: 2.441rem;
+  --peso-corpo: 400;
+  --peso-rotulo: 650;
+  --peso-marca: 800;
+
+  /* Espaços */
+  --e-1: 0.25rem;
+  --e-2: 0.5rem;
+  --e-3: 0.75rem;
+  --e-4: 1rem;
+  --e-5: 1.5rem;
+  --e-6: 2rem;
+  --e-7: 3rem;
+
+  /* Raios por hierarquia: o palco é o elemento principal */
+  --raio-palco: 1.25rem;
+  --raio-botao: 0.75rem;
+  --raio-campo: 0.5rem;
+
+  --alvo-minimo: 2.75rem; /* 44 px (WCAG 2.5.8) */
+}

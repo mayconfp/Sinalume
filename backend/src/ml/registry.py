@@ -4,10 +4,14 @@
   baixados antes, com commit fixado. Se faltar algum arquivo, a API não sobe.
 - Todo arquivo de modelo tem o SHA-256 conferido antes de carregar (src/ml/checksums/).
 - O modo neural do VLIBRAS só carrega se VLIBRAS_NEURAL_ENABLED=true, pelo loader estrito.
+- O mapa NFC → nome exato do sinal vem do manifesto versionado dos bundles (não precisa dos bundles).
 """
 
 import logging
-from dataclasses import dataclass
+import threading
+import unicodedata
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
@@ -21,6 +25,8 @@ WHISPER_MANIFEST = safe_load.CHECKSUMS_DIR / "whisper-small.sha256"
 VLIBRAS_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-v1.3.4.sha256"
 # Pickles que vêm dentro do próprio pacote vlibras-translator (tagger.pkl, via joblib).
 VLIBRAS_PACKAGE_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-translator-1.3.3-package.sha256"
+# Nomes dos 23.397 sinais (bundles) do VLibras. 90 estão em NFD; a glosa precisa do nome exato.
+BUNDLES_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-bundles-2018.3.1-BR.sha256"
 
 
 class ModelLoadError(RuntimeError):
@@ -32,6 +38,25 @@ class ModelRegistry:
     whisper: Any
     translator: Any
     neural_enabled: bool
+    # NFC do nome → nome exato do bundle (como está no manifesto).
+    bundle_index: Mapping[str, str] = field(default_factory=dict)
+    # O Translator do vlibras guarda o estado da frase em atributos: uma tradução por vez.
+    translator_lock: threading.Lock = field(default_factory=threading.Lock, compare=False)
+
+
+def load_bundle_index(manifest: Path = BUNDLES_MANIFEST) -> dict[str, str]:
+    """Mapa NFC → nome exato. Fail-closed se dois nomes tiverem o mesmo NFC (o sinal seria ambíguo)."""
+    try:
+        names = safe_load.read_manifest(manifest)
+    except (OSError, safe_load.ChecksumError) as exc:
+        raise ModelLoadError(f"Manifesto dos sinais inválido ({manifest.name})") from exc
+    index: dict[str, str] = {}
+    for name in names:
+        key = unicodedata.normalize("NFC", name)
+        if key in index and index[key] != name:
+            raise ModelLoadError(f"Manifesto dos sinais: dois nomes com o mesmo NFC ({ascii(key)})")
+        index[key] = name
+    return index
 
 
 def _vlibras_package_dir() -> Path:
@@ -91,8 +116,12 @@ def load_models(settings: Settings) -> ModelRegistry:
         _attach_neural(translator, settings.VLIBRAS_MODEL_DIR)
         logger.info("Modo neural carregado de %s", _shown(settings.VLIBRAS_MODEL_DIR))
 
+    bundle_index = load_bundle_index()
+    logger.info("Índice de sinais: %d nomes", len(bundle_index))
+
     return ModelRegistry(
         whisper=whisper,
         translator=translator,
         neural_enabled=settings.VLIBRAS_NEURAL_ENABLED,
+        bundle_index=bundle_index,
     )

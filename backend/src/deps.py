@@ -18,6 +18,7 @@ from src.core.kv import KeyValueStore
 from src.core.rate_limit import RateLimiter
 from src.db.session import DatabaseSessionManager
 from src.errors.router import forbidden_error, service_unavailable_error, unauthorized_error
+from src.ml.executor import InferenceExecutor
 from src.ml.registry import ModelRegistry
 from src.module.auth.model import User, UserRole, UserStatus
 from src.module.auth.security import (
@@ -31,6 +32,8 @@ from src.module.auth.security import (
     read_cookie,
 )
 from src.module.auth.service import AuthContext, AuthService, RequestInfo
+from src.module.gloss.service import GlossService
+from src.module.speech.service import SpeechService
 from src.util.crypto import Crypto
 from src.util.email import EmailSender
 from src.util.jwt_utils import InvalidAccessToken, decode_access_token
@@ -41,6 +44,13 @@ def get_models(request: Request) -> ModelRegistry:
     if models is None:
         raise service_unavailable_error("Modelos não carregados")
     return models
+
+
+def get_ml_executor(request: Request) -> InferenceExecutor:
+    executor = getattr(request.app.state, "ml_executor", None)
+    if executor is None:
+        raise service_unavailable_error()
+    return executor
 
 
 def get_rate_limiter(request: Request) -> RateLimiter:
@@ -79,6 +89,7 @@ def get_email_sender(request: Request) -> EmailSender:
 
 
 ModelsDep = Annotated[ModelRegistry, Depends(get_models)]
+MLExecutorDep = Annotated[InferenceExecutor, Depends(get_ml_executor)]
 RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
 NonceDep = Annotated[str, Depends(get_csp_nonce)]
 SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
@@ -97,6 +108,31 @@ def get_auth_service(
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_gloss_service(
+    request: Request, settings: SettingsDep, models: ModelsDep, executor: MLExecutorDep, limiter: RateLimiterDep
+) -> GlossService:
+    return GlossService(settings=settings, models=models, executor=executor, limiter=limiter, ip=client_ip(request))
+
+
+GlossServiceDep = Annotated[GlossService, Depends(get_gloss_service)]
+
+
+def get_speech_service(
+    request: Request,
+    settings: SettingsDep,
+    models: ModelsDep,
+    executor: MLExecutorDep,
+    limiter: RateLimiterDep,
+    gloss: GlossServiceDep,
+) -> SpeechService:
+    return SpeechService(
+        settings=settings, models=models, executor=executor, limiter=limiter, gloss=gloss, ip=client_ip(request)
+    )
+
+
+SpeechServiceDep = Annotated[SpeechService, Depends(get_speech_service)]
 
 
 async def get_current_user(request: Request, settings: SettingsDep, kv: KeyValueDep) -> AuthContext:

@@ -57,6 +57,18 @@ class RateLimiter:
         await self.storage.reset()  # type: ignore[misc]
 
 
+async def enforce_route_limit(limiter: RateLimiter, limit: str, keys: list[str]) -> None:
+    """Limite extra de uma rota (além do global do middleware). Fail-closed: storage fora → 503.
+    As chaves levam o prefixo da rota (ex.: `speech:user:<id>`) para não somar com o global."""
+    try:
+        wait = await limiter.check(keys, parse(limit))
+    except Exception as exc:  # noqa: BLE001 - storage fora do ar: fail-closed
+        logger.error("Rate limit da rota indisponível: %s", type(exc).__name__)
+        raise service_unavailable_error() from None
+    if wait is not None:
+        raise too_many_requests_error(retry_after=wait)
+
+
 class RateLimitMiddleware:
     def __init__(
         self, app: ASGIApp, limiter: RateLimiter, user_resolver: Callable[[Scope], str | None] | None = None

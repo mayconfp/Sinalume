@@ -1,0 +1,30 @@
+.titulo {
+  font-size: var(--t-3);
+  font-weight: var(--peso-marca);
+  margin-bottom: var(--e-5);
+}
+
+.subtitulo {
+  font-size: var(--t-1);
+  font-weight: var(--peso-rotulo);
+  margin: var(--e-6) 0 var(--e-3);
+}
+
+.texto {
+  max-width: 60ch;
+}
+
+.texto p,
+.texto li {
+  margin: 0 0 var(--e-3);
+}
+
+.aviso {
+  display: flex;
+  gap: var(--e-3);
+  align-items: flex-start;
+  padding: var(--e-4);
+  border-left: 4px solid var(--anil);
+  background: var(--branco);
+  max-width: 60ch;
+}

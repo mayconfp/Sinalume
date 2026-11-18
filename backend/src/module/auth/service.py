@@ -64,6 +64,7 @@ from src.util.crypto import Crypto, new_token
 from src.util.email import OutgoingEmail
 from src.util.jwt_utils import encode_access_token
 from src.util.passwords import hash_password_async, password_policy_problem, verify_password_async
+from src.util.timing import min_duration
 
 logger = logging.getLogger("src.auth")
 
@@ -235,17 +236,26 @@ class AuthService:
 
     # --- cadastro e verificação -------------------------------------------------------------------
 
+    @property
+    def min_response_seconds(self) -> float:
+        return self.settings.AUTH_MIN_RESPONSE_MS / 1000
+
     async def register(self, data: RegisterIn) -> str:
-        """Mesma resposta e mesmo trabalho (hash Argon2 + uma ida ao banco) exista ou não o e-mail.
+        """Mesma resposta e mesmo tempo exista ou não o e-mail.
 
         A existência é detectada sem SELECT em email_hmac: pela função auth_lookup_by_email (DEFINER)
         e, na corrida ou com conta excluída, pela UNIQUE de email_hmac (IntegrityError num SAVEPOINT).
+        O rate limit e a política de senha não dependem do e-mail existir e respondem na hora; o
+        resto leva sempre o tempo mínimo (AUTH_MIN_RESPONSE_MS).
         """
         await self._route_limit(self.settings.AUTH_REGISTER_RATE_LIMIT, [f"auth-register:ip:{self.info.ip}"])
         problem = password_policy_problem(data.password, data.email)
         if problem:
             raise validation_error(problem)
+        async with min_duration(self.min_response_seconds, "auth.register"):
+            return await self._register_account(data)
 
+    async def _register_account(self, data: RegisterIn) -> str:
         password_hash = await hash_password_async(data.password)
         email_hmac = self.crypto.email_hmac(data.email)
         now = utcnow()
@@ -527,6 +537,11 @@ class AuthService:
             self.settings.AUTH_FORGOT_RATE_LIMIT,
             [f"auth-forgot:ip:{self.info.ip}", f"auth-forgot:email:{self.crypto.key_id(email_hmac)}"],
         )
+        # Sem o tempo mínimo, o e-mail inexistente responderia logo depois da consulta.
+        async with min_duration(self.min_response_seconds, "auth.forgot_password"):
+            return await self._request_reset(email, email_hmac)
+
+    async def _request_reset(self, email: str, email_hmac: bytes) -> str:
         async with self.db.session() as session:
             found = (await session.execute(LOOKUP_BY_EMAIL, {"email_hmac": email_hmac})).first()
             if found is None or found.status == UserStatus.DISABLED.value:

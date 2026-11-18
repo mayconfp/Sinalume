@@ -30,9 +30,15 @@ build/
 *.onnx
 *.safetensors
 *.bin
-models/
-datasets/
-data/
+# Pastas de modelos e dados, ancoradas nas pastas reais: uma regra solta como "data/"
+# pegaria pastas de código (ex.: backend/src/util/data/, a lista de senhas comuns).
+/backend/models/
+/models/
+/data/
+/datasets/
+/training/data/
+/training/datasets/
+/training/models/
 recordings/
 
 # Áudio e vídeo (voz e imagem são dados pessoais, nunca no Git)
@@ -59,3 +65,7 @@ Thumbs.db
 # Experimentos locais e logs
 spikes/
 *.log
+
+# Relatórios do Playwright (screenshots e conteúdo das telas de teste)
+playwright-report/
+test-results/

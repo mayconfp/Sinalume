@@ -31,7 +31,8 @@ def normalize_password(password: str) -> str:
 
 @cache
 def common_passwords() -> frozenset[str]:
-    return frozenset(COMMON_PASSWORDS_FILE.read_text(encoding="utf-8").split("\n")) - {""}
+    # splitlines: funciona com LF ou CRLF (o .gitattributes já força LF neste arquivo).
+    return frozenset(COMMON_PASSWORDS_FILE.read_text(encoding="utf-8").splitlines()) - {""}
 
 
 def password_length_problem(password: str) -> str | None:

@@ -1,0 +1,23 @@
+.pagina {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-4);
+  padding: var(--e-4) clamp(var(--e-4), 4vw, var(--e-7));
+}
+
+.conteudo {
+  flex: 1;
+  padding: 0 clamp(var(--e-4), 4vw, var(--e-7)) var(--e-6);
+}
+
+.estreito {
+  width: 100%;
+  max-width: 28rem;
+}

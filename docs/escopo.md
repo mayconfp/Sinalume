@@ -32,11 +32,11 @@ Todas as ferramentas abaixo são gratuitas e rodam localmente.
 | Função | Ferramenta | Repositório |
 | --- | --- | --- |
 | Transcrição de voz (STT) | faster-whisper | [github.com/SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
-| Texto → glosa em Libras | vlibras-translate | [pypi.org/project/vlibras-translate](https://pypi.org/project/vlibras-translate/) |
+| Texto → glosa em Libras | vlibras-translator 1.3.3 (LAViD-UFPB, LGPL-3.0; publicado no TestPyPI) | [github.com/spbgovbr-vlibras/vlibras-translator-text-core](https://github.com/spbgovbr-vlibras/vlibras-translator-text-core) |
 | Avatar que sinaliza | react-vlibras | [github.com/djpfs/react-vlibras](https://github.com/djpfs/react-vlibras) |
 | Pontos-chave de mãos, corpo e rosto | MediaPipe Holistic | [github.com/google-ai-edge/mediapipe](https://github.com/google-ai-edge/mediapipe) |
 | Glosa → frase em português | LLM local (Qwen ou Llama) via Ollama, orquestrado com LangChain | [github.com/ollama/ollama](https://github.com/ollama/ollama) |
-| Fala (TTS) com voz pt\_BR | Piper | [github.com/rhasspy/piper](https://github.com/rhasspy/piper) (migrado para OHF-Voice/piper1-gpl) |
+| Fala (TTS) com voz pt\_BR | Piper | [github.com/OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) (o antigo rhasspy/piper foi descontinuado) |
 
 ## Machine learning (o que você treina)
 
@@ -114,7 +114,12 @@ A AzuraCast não entra no projeto: ela gerencia rádio web de um para muitos, co
 
 Comece pela direção voz → Libras, porque ela só usa peças prontas e entrega resultado visível rápido.
 
-- [ ] Voz → Libras: faster-whisper + vlibras-translate + avatar react-vlibras funcionando de ponta a ponta
+- [x] Voz → Libras: faster-whisper + vlibras-translator + avatar do VLibras funcionando de ponta a ponta
+  - [x] faster-whisper e vlibras-translator validados no spike (glosa por regras × neural)
+  - [x] Modelos baixados e conferidos por SHA-256 (`scripts/fetch_models.py`) e carregados no registry
+  - [x] Backend com auth, banco (RLS) e rate limit
+  - [x] Rotas speech/ e gloss/ (áudio → texto → glosa, com tempo verbal)
+  - [x] Avatar sinalizando a glosa (player do VLibras em origem isolada) e tela Falar
 - [ ] Rodar o SignForest localmente para entender o pipeline com o MediaPipe
 - [ ] Baixar o MINDS-Libras e treinar o classificador (Random Forest primeiro, depois LSTM/GRU)
 - [ ] Integrar o reconhecimento de sinais no FastAPI com WebSocket

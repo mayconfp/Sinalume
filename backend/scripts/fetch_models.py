@@ -43,6 +43,12 @@ BUNDLES_PATH = "FILES/BUNDLES/2018.3.1/WEBGL/BR"
 BUNDLES_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-bundles-2018.3.1-BR.sha256"
 BUNDLES_DEST = MODELS_DIR / "vlibras-bundles-2018.3.1" / "BR"
 
+# Build Unity do player (LGPL-3.0), servido pelo player_server. Ver docs/architecture.md.
+PLAYER_REPO = "spbgovbr-vlibras/vlibras-player-webjs"
+PLAYER_COMMIT = "5389767f8dcb915e6cd1a768095bfefa825c3d14"
+PLAYER_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-player-webjs-5389767.sha256"
+PLAYER_DEST = MODELS_DIR / "vlibras-player-webjs-5389767"
+
 _POINTER = re.compile(r"oid sha256:([0-9a-f]{64})\s+size (\d+)")
 _FORBIDDEN = set('<>:"|?*\\') | {chr(c) for c in range(32)}
 
@@ -207,6 +213,24 @@ def neural_fetcher(names: list[str], staging: Path) -> dict[str, str]:
     return {}
 
 
+def player_fetcher(names: list[str], staging: Path) -> dict[str, str]:
+    """Arquivos de src/target/ no commit fixado (raw do GitHub). O SHA-256 é conferido por sync_files."""
+    import httpx
+
+    failures = {}
+    with httpx.Client(timeout=120, follow_redirects=False) as client:
+        for name in names:
+            url = f"https://raw.githubusercontent.com/{PLAYER_REPO}/{PLAYER_COMMIT}/src/target/{name}"
+            try:
+                response = client.get(url)
+                response.raise_for_status()
+            except httpx.HTTPError as exc:
+                failures[name] = f"download falhou ({type(exc).__name__})"
+                continue
+            (staging / name).write_bytes(response.content)
+    return failures
+
+
 def bundle_pointers() -> dict[str, tuple[str, int]]:
     """Ponteiros LFS de WEBGL/BR no commit fixado: nome -> (sha256, tamanho)."""
     with _TempDir() as tmp:
@@ -361,6 +385,19 @@ def run_bundles(seed_root: Path | None) -> Report:
     return report
 
 
+def run_player(seed_root: Path | None) -> Report:
+    expected = safe_load.read_manifest(PLAYER_MANIFEST)
+    report = sync_files("Player VLibras (build Unity)", PLAYER_DEST, expected, player_fetcher, _seed(seed_root, PLAYER_DEST), 30_000_000)
+    (PLAYER_DEST.parent / f"{PLAYER_DEST.name}.SOURCE.txt").write_text(
+        f"Fonte: https://github.com/{PLAYER_REPO}\nCommit: {PLAYER_COMMIT}\nCaminho: src/target\n"
+        "Licença: LGPL-3.0. VLibras Player, LAViD/UFPB.\n"
+        f"Manifesto: backend/src/ml/checksums/{PLAYER_MANIFEST.name}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return report
+
+
 def _seed(seed_root: Path | None, dest: Path) -> Path | None:
     if seed_root is None:
         return None
@@ -406,6 +443,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="baixa o modelo neural (padrão: VLIBRAS_NEURAL_ENABLED)")
     parser.add_argument("--seed-from", type=Path, default=None,
                         help="pasta local de onde copiar arquivos que batam com o checksum")
+    parser.add_argument("--only", choices=["whisper", "tagger", "neural", "bundles", "player"], action="append",
+                        help="baixa só os itens indicados (ex.: --only player no CI, sem os 0,7 GB de modelos)")
     args = parser.parse_args(argv)
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
@@ -431,13 +470,23 @@ def main(argv: list[str] | None = None) -> int:
     except FetchError as exc:
         logger.warning("%s (só necessário se faltar o modelo neural ou bundles)", exc)
 
-    reports.append(_guard("Whisper small", lambda: run_whisper(seed_root)))
-    reports.append(_guard("vlibras-translator (tagger.pkl)", run_tagger))
-    if neural:
+    only = set(args.only or [])
+
+    def wanted(item: str) -> bool:
+        return not only or item in only
+
+    if wanted("whisper"):
+        reports.append(_guard("Whisper small", lambda: run_whisper(seed_root)))
+    if wanted("tagger"):
+        reports.append(_guard("vlibras-translator (tagger.pkl)", run_tagger))
+    if (neural and not only) or "neural" in only:
         reports.append(_guard("VLibras neural v1.3.4", lambda: run_neural(seed_root)))
-    else:
+    elif not only:
         logger.info("Modelo neural: não solicitado (VLIBRAS_NEURAL_ENABLED=false)")
-    reports.append(_guard("Bundles WEBGL/BR", lambda: run_bundles(seed_root)))
+    if wanted("bundles"):
+        reports.append(_guard("Bundles WEBGL/BR", lambda: run_bundles(seed_root)))
+    if wanted("player"):
+        reports.append(_guard("Player VLibras (build Unity)", lambda: run_player(seed_root)))
 
     print_summary(reports)
     return 0 if all(r.ok for r in reports) else 1

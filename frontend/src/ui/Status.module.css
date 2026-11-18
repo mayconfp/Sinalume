@@ -1,0 +1,36 @@
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-2);
+  margin: 0;
+  font-weight: var(--peso-rotulo);
+}
+
+.status svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+.erro {
+  color: var(--sinal);
+}
+
+.sucesso {
+  color: var(--turquesa);
+}
+
+.carregando svg {
+  animation: girar 1.6s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carregando svg {
+    animation: none;
+  }
+}

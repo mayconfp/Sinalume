@@ -35,6 +35,10 @@ Aplicados em todas as respostas pelo `main.py`:
 - `X-Frame-Options: DENY`
 - `Referrer-Policy: strict-origin-when-cross-origin`
 - `Permissions-Policy: camera=(self), microphone=(self)`, com os demais recursos desligados.
+- `Cross-Origin-Opener-Policy: same-origin` e `Cross-Origin-Resource-Policy: same-origin`.
+- O `index.html` do app usa `Referrer-Policy: same-origin` e um CSP próprio com Trusted Types
+  (`require-trusted-types-for 'script'`). O player do avatar, em origem separada, tem CSP próprio
+  (ver `docs/architecture.md`).
 
 ## Criptografia
 - Senhas com Argon2id, usando `pwdlib` ou `argon2-cffi`. Não usar `passlib`.
@@ -48,7 +52,7 @@ Aplicados em todas as respostas pelo `main.py`:
 - JWT de acesso com vida curta.
 - Refresh token com rotação a cada uso e revogação. Reuso de um refresh token já trocado revoga a sessão inteira.
 - Bloqueio progressivo contra força bruta no login e no MFA.
-- Login e "esqueci a senha" devolvem a mesma mensagem, exista ou não o e-mail.
+- Login, cadastro e "esqueci a senha" devolvem a mesma mensagem, no mesmo tempo, exista ou não o e-mail (`AUTH_MIN_RESPONSE_MS`).
 - Token de reset de senha de uso único, com validade curta e salvo como hash.
 - Redirecionamento após o login só para rotas internas.
 

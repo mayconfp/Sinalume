@@ -1,0 +1,21 @@
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-3);
+  color: var(--anil);
+  text-decoration: none;
+}
+
+.selo {
+  flex: none;
+}
+
+.nome {
+  font-size: var(--t-2);
+  font-weight: var(--peso-marca);
+  letter-spacing: -0.01em;
+}
+
+.grande .nome {
+  font-size: var(--t-4);
+}

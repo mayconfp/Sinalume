@@ -1,0 +1,219 @@
+# CI do Sinalume. Só `push` e `pull_request`: nunca `pull_request_target`, que roda código de PR
+# de fork com acesso a segredos e permissão de escrita.
+# Nenhum segredo real: as senhas de teste são geradas no próprio job (.github/scripts/ci_env.py).
+# Actions fixadas por SHA de commit; ferramentas por versão (e o gitleaks também por SHA-256).
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.6"
+  # Mesmas imagens (tag + digest) do .env de desenvolvimento.
+  CI_POSTGRES_IMAGE: postgres:18.6-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
+  CI_REDIS_IMAGE: redis:8.10.3-alpine@sha256:71885d8cc6e42f2bc0aa2eb853bfc4be200b5108a46ac50e117ae1df0531fb80
+  CI_MAILPIT_IMAGE: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+
+jobs:
+  tests:
+    name: Testes (Postgres, Redis e Mailpit pelo docker compose)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      # Os containers sobem pelo próprio compose (com o 01-roles.sh, scram e as restrições),
+      # e não por `services:`, que sobe antes dos passos e não receberia as senhas geradas aqui.
+      - name: Gerar .env de teste
+        run: python3 .github/scripts/ci_env.py
+
+      - name: Subir Postgres, Redis e Mailpit
+        run: docker compose up -d --wait
+
+      - name: Instalar dependências (uv.lock)
+        working-directory: backend
+        run: uv sync --frozen
+
+      - name: pip-audit
+        working-directory: backend
+        run: uv run --frozen pip-audit --progress-spinner off
+
+      - name: Testes (ENVIRONMENT=test)
+        working-directory: backend
+        env:
+          ENVIRONMENT: test
+        run: uv run --frozen pytest -q -rs
+
+      - name: Testes (ENVIRONMENT=development, com Redis e Mailpit)
+        working-directory: backend
+        env:
+          ENVIRONMENT: development
+        run: uv run --frozen pytest -q -rs
+
+      - name: Derrubar containers
+        if: always()
+        run: docker compose down -v
+
+  security:
+    name: gitleaks e bandit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # histórico completo para o gitleaks
+          persist-credentials: false
+
+      # Binário oficial com SHA-256 conferido (a action do gitleaks pede licença em organizações).
+      - name: gitleaks
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf gitleaks.tar.gz gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --verbose "$GITHUB_WORKSPACE"
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      - name: bandit (severidade média ou alta)
+        run: uvx --python 3.12 --from bandit==1.9.4 bandit -r backend/src -ll
+
+  frontend:
+    name: Front (lockfile, auditoria, lint, tipos, testes e build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Lockfile só do registro oficial, com sha512
+        run: node scripts/check-lockfile.mjs
+
+      - name: Instalar (sem scripts de instalação)
+        run: npm ci --ignore-scripts
+
+      - name: Assinaturas e proveniência dos pacotes
+        run: npm audit signatures
+
+      - name: Auditoria de produção (zero alertas)
+        run: npm audit --omit=dev
+
+      - name: Auditoria de desenvolvimento (allowlist com validade)
+        run: node scripts/audit-check.mjs
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Testes (Vitest)
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Build sem source maps
+        run: |
+          if find dist -name "*.map" | grep -q . || grep -rq "sourceMappingURL" dist; then
+            echo "O build tem source maps"; exit 1
+          fi
+
+      - name: gitleaks no build
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf gitleaks.tar.gz gitleaks
+          "$RUNNER_TEMP/gitleaks" dir --redact --no-banner "$GITHUB_WORKSPACE/frontend/dist"
+
+  seguranca-e2e:
+    name: Segurança no build (Playwright, axe)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Gerar .env de teste
+        run: python3 .github/scripts/ci_env.py
+
+      - name: Subir Postgres, Redis e Mailpit
+        run: docker compose up -d --wait
+
+      - name: Backend (dependências e migrações)
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run --frozen alembic upgrade head
+
+      # Só o build do player (13,8 MB, conferido por SHA-256); os sinais e os modelos (0,7 GB) não são
+      # baixados: a voz é simulada nos testes e um sinal ausente vira 404 (o player soletra).
+      - name: Build do player
+        working-directory: backend
+        run: |
+          uv run --frozen python -m scripts.fetch_models --only player
+          mkdir -p models/vlibras-bundles-2018.3.1/BR
+
+      - name: Front (instalar e build)
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      # Usa o Chrome que já vem no runner (channel "chrome"): nenhum binário baixado.
+      - name: Playwright (segurança e acessibilidade)
+        working-directory: frontend
+        env:
+          CI: "true"
+        run: npx playwright test --project seguranca
+
+      - name: Derrubar containers
+        if: always()
+        run: docker compose down -v

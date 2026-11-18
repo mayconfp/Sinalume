@@ -5,6 +5,7 @@ que monta mensagens próprias: o `ValidationError` do Pydantic inclui o valor
 recebido (`input_value`) e poderia vazar o segredo no log.
 """
 
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -15,6 +16,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BACKEND_DIR.parent
+
+# Teto absoluto do GLOSS_MAX_CHARS (também o max_length do schema de entrada da glosa).
+GLOSS_MAX_CHARS_LIMIT = 2_000
 
 MIN_SECRET_LENGTH = 32
 MIN_DISTINCT_CHARS = 10
@@ -32,6 +36,16 @@ WEAK_TERMS = (
     "qwerty",
     "admin",
 )
+
+
+def check_origin(value: str) -> str:
+    """Só a origem: http(s)://host[:porta], sem caminho, sem '/' no final e sem caracteres especiais."""
+    scheme, sep, rest = value.partition("://")
+    if scheme not in ("http", "https") or not sep or not rest:
+        raise ValueError("use http(s)://host[:porta]")
+    if any(char in rest for char in "/?#@*\\ \"'<>;,") or rest.endswith(":"):
+        raise ValueError("só a origem: http(s)://host[:porta], sem caminho nem '/' no final")
+    return value
 
 
 class ConfigError(RuntimeError):
@@ -73,6 +87,9 @@ class Settings(BaseSettings):
     AUTH_REGISTER_RATE_LIMIT: str = Field(default="5/hour", max_length=64)
     AUTH_FORGOT_RATE_LIMIT: str = Field(default="3/hour", max_length=64)
     AUTH_REFRESH_RATE_LIMIT: str = Field(default="30/minute", max_length=64)
+    # Cadastro e "esqueci a senha" respondem sempre depois deste tempo, exista ou não o e-mail
+    # (anti-enumeração por tempo). Sem valor que desligue: o mínimo aceito é 100 ms.
+    AUTH_MIN_RESPONSE_MS: int = Field(default=400, ge=100, le=2_000)
 
     # E-mail transacional (dev: Mailpit). Em produção, STARTTLS obrigatório.
     SMTP_HOST: str = Field(default="127.0.0.1", min_length=1, max_length=255)
@@ -91,8 +108,31 @@ class Settings(BaseSettings):
     MAX_BODY_BYTES: int = Field(default=1_048_576, ge=1_024, le=50 * 1_048_576)
     RATE_LIMIT_DEFAULT: str = Field(default="60/minute", max_length=64)
 
+    # Build do front servido pela própria API (ver docs/architecture.md). Sem valor, não serve.
+    FRONTEND_DIST_DIR: Path | None = None
+    # Origem do servidor do player (frame-src do CSP do app e destino do postMessage).
+    PLAYER_ORIGIN: str | None = Field(default=None, max_length=256)
+    # IPs de proxies confiáveis para X-Forwarded-For (uvicorn). Vazio: sem proxy, o header é ignorado.
+    FORWARDED_ALLOW_IPS: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     ML_PRELOAD: bool = True
+    # Só carrega o modelo neural. O modo usado nas rotas é o GLOSS_DEFAULT_MODE.
     VLIBRAS_NEURAL_ENABLED: bool = False
+    # Inferência num executor próprio (ver docs/ai-and-translation.md).
+    ML_MAX_WORKERS: int = Field(default=2, ge=1, le=8)
+
+    # speech/ (áudio → texto). O corpo é lido só em memória.
+    SPEECH_MAX_BYTES: int = Field(default=8 * 1_048_576, ge=1_024, le=50 * 1_048_576)
+    SPEECH_MAX_SECONDS: float = Field(default=30.0, ge=1.0, le=120.0)
+    SPEECH_MAX_TEXT_CHARS: int = Field(default=2_000, ge=100, le=10_000)
+    SPEECH_TIMEOUT_SECONDS: float = Field(default=30.0, ge=1.0, le=300.0)
+    SPEECH_RATE_LIMIT: str = Field(default="10/minute", max_length=64)
+
+    # gloss/ (texto → glosa)
+    GLOSS_MAX_CHARS: int = Field(default=500, ge=10, le=GLOSS_MAX_CHARS_LIMIT)
+    GLOSS_TIMEOUT_SECONDS: float = Field(default=5.0, ge=0.5, le=60.0)
+    GLOSS_RATE_LIMIT: str = Field(default="30/minute", max_length=64)
+    GLOSS_DEFAULT_MODE: Literal["regras", "neural"] = "regras"
     WHISPER_MODEL_DIR: Path = BACKEND_DIR / "models" / "whisper-small"
     VLIBRAS_MODEL_DIR: Path = BACKEND_DIR / "models" / "vlibras-v1.3.4"
 
@@ -117,6 +157,33 @@ class Settings(BaseSettings):
                 raise ValueError("origem não pode terminar com '/'")
         return origins
 
+    @field_validator("FRONTEND_DIST_DIR", mode="before")
+    @classmethod
+    def _empty_dist_is_none(cls, value: object) -> object:
+        # "FRONTEND_DIST_DIR=" vazio (como no .env.example) é "não configurado", nunca o caminho ".".
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("PLAYER_ORIGIN")
+    @classmethod
+    def _check_player_origin(cls, value: str | None) -> str | None:
+        return None if value in (None, "") else check_origin(value)
+
+    @field_validator("FORWARDED_ALLOW_IPS", mode="before")
+    @classmethod
+    def _split_ips(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+    @field_validator("FORWARDED_ALLOW_IPS")
+    @classmethod
+    def _check_ips(cls, ips: list[str]) -> list[str]:
+        for ip in ips:
+            if ip == "*":
+                raise ValueError("'*' não é permitido: liste só os IPs dos proxies")
+            ipaddress.ip_network(ip, strict=False)  # ValueError se não for IP ou rede
+        return ips
+
     @field_validator("APP_PUBLIC_URL")
     @classmethod
     def _check_public_url(cls, value: str) -> str:
@@ -131,6 +198,8 @@ class Settings(BaseSettings):
         "AUTH_REGISTER_RATE_LIMIT",
         "AUTH_FORGOT_RATE_LIMIT",
         "AUTH_REFRESH_RATE_LIMIT",
+        "SPEECH_RATE_LIMIT",
+        "GLOSS_RATE_LIMIT",
     )
     @classmethod
     def _check_rate_limit(cls, value: str) -> str:
@@ -224,6 +293,12 @@ def validate_critical_secrets(settings: Settings) -> None:
     problems.extend(_fernet_problems(settings.FERNET_KEYS.get_secret_value()))
 
     problems.extend(_database_problems(settings))
+
+    if settings.FRONTEND_DIST_DIR is not None and settings.PLAYER_ORIGIN is None:
+        problems.append("FRONTEND_DIST_DIR exige PLAYER_ORIGIN (origem do servidor do player)")
+
+    if settings.GLOSS_DEFAULT_MODE == "neural" and not settings.VLIBRAS_NEURAL_ENABLED:
+        problems.append("GLOSS_DEFAULT_MODE=neural exige VLIBRAS_NEURAL_ENABLED=true (modelo neural carregado)")
 
     if settings.is_production:
         if any(not origin.startswith("https://") for origin in settings.CORS_ALLOWED_ORIGINS):

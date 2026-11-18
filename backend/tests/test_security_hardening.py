@@ -26,6 +26,8 @@ SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
     "referrer-policy": "strict-origin-when-cross-origin",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
 }
 
 
@@ -535,3 +537,53 @@ async def test_rotas_de_auth_nunca_devolvem_campos_internos(auth_client, auth_ap
         for marker in SENSITIVE_MARKERS:
             assert marker not in response.text, (response.request.url, marker)
         assert_security_headers(response)
+
+
+# --- speech/ e gloss/ ------------------------------------------------------------------------------
+
+VOICE_ROUTES = ("/speech/transcribe", "/speech/gloss", "/gloss/translate")
+
+
+@pytest.mark.parametrize("path", VOICE_ROUTES)
+async def test_rotas_de_voz_exigem_sessao_com_headers(client, path):
+    # Sem modelos carregados (ML_PRELOAD=false): a sessão é conferida antes, então 401 e não 503.
+    response = await client.post(path, content=b"RIFF", headers={"Content-Type": "audio/wav"})
+    assert response.status_code == 401
+    assert_security_headers(response)
+    assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("path", VOICE_ROUTES)
+async def test_rotas_de_voz_recusam_origem_desconhecida_no_cors(client, path):
+    response = await client.options(
+        path, headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}
+    )
+    assert "access-control-allow-origin" not in response.headers
+
+
+async def test_audio_acima_do_limite_proprio_413_com_headers(client):
+    settings = make_settings()
+    # Content-Length acima do limite: recusado no middleware, antes até da autenticação.
+    response = await client.post(
+        "/speech/transcribe", content=b"\x00" * (settings.SPEECH_MAX_BYTES + 1), headers={"Content-Type": "audio/wav"}
+    )
+    assert response.status_code == 413
+    assert_security_headers(response)
+    # Sem Content-Length e sem sessão: a rota responde 401 sem ler o corpo.
+    response = await client.post(
+        "/speech/transcribe",
+        content=_chunks(settings.SPEECH_MAX_BYTES + 1, size=1_048_576),
+        headers={"Content-Type": "audio/wav"},
+    )
+    assert response.status_code == 401
+
+
+def test_configuracao_de_voz_tem_limites():
+    with pytest.raises(ValueError):
+        make_settings(SPEECH_MAX_BYTES=100 * 1_048_576)
+    with pytest.raises(ValueError):
+        make_settings(GLOSS_MAX_CHARS=50_000)
+    with pytest.raises(ValueError):
+        make_settings(SPEECH_RATE_LIMIT="muitos")
+    with pytest.raises(ValueError):
+        make_settings(GLOSS_DEFAULT_MODE="llm")

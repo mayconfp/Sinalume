@@ -1,2 +1,7 @@
 # Scripts de shell rodam dentro de containers Linux: sempre LF.
 *.sh text eol=lf
+
+# Dados lidos pelo código: sempre LF, em qualquer sistema. Com core.autocrlf=true, um clone no
+# Windows gravaria CRLF, e cada senha da lista de senhas comuns ficaria com "\r" no fim.
+backend/src/util/data/*.txt text eol=lf
+*.sha256 text eol=lf

@@ -1,0 +1,21 @@
+{
+  "_sobre": "Exceções do npm audit só para dependências de desenvolvimento (docs/architecture.md). Validade máxima de 30 dias. Produção não tem exceções.",
+  "entries": [
+    {
+      "ghsa": "GHSA-fc5q-39xc-vjpf",
+      "package": "picomatch",
+      "added": "2026-11-17",
+      "expires": "2026-12-17",
+      "approvedBy": "maycon",
+      "reason": "ReDoS sem versão corrigida. Só em ferramentas de build e teste (vite, vitest, tinyglobby, fdir); os padrões de glob vêm da configuração do repositório, nunca do usuário. Nada vai para o navegador."
+    },
+    {
+      "ghsa": "GHSA-g3hv-75wg-m249",
+      "package": "minimatch",
+      "added": "2026-11-17",
+      "expires": "2026-11-30",
+      "approvedBy": "maycon",
+      "reason": "DoS em ferramenta de lint (typescript-eslint). Corrigido no typescript-eslint 8.73.0: subir em 2026-11-30, quando completar duas semanas."
+    }
+  ]
+}
