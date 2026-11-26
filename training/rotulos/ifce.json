@@ -1,0 +1,36 @@
+{
+  "_sobre": "Mapa versionado de rótulos do dataset-libras do IFCE Aracati (commit 9275f10e). A pasta do vídeo e o nome do arquivo precisam levar ao mesmo sinal; senão a extração para. O artigo lista 'peixe' onde o repositório tem 'Camarão': o rótulo segue os vídeos (Camarão) até os autores confirmarem.",
+  "sinais": {
+    "Algoritmo": "ALGORITMO",
+    "Amor": "AMOR",
+    "Azul": "AZUL",
+    "Bom-dia": "BOM-DIA",
+    "Bom_Dia": "BOM-DIA",
+    "Camarão": "CAMARÃO",
+    "Camarao": "CAMARÃO",
+    "Cientista": "CIENTISTA",
+    "Computador": "COMPUTADOR",
+    "IA": "IA",
+    "J": "J",
+    "Melão": "MELÃO",
+    "Melao": "MELÃO"
+  },
+  "_sobre_sinalizadores": "Os nomes já estão nos nomes de arquivo públicos do dataset. Nos landmarks e nos relatórios, cada pessoa aparece só pelo código. 'Neurinia' é grafia alternativa de 'Neuriania' (um arquivo).",
+  "sinalizadores": {
+    "Arthur": "ifce-01",
+    "Carl": "ifce-02",
+    "Daniel": "ifce-03",
+    "Jesse": "ifce-04",
+    "Joao": "ifce-05",
+    "Neuriania": "ifce-06",
+    "Neurinia": "ifce-06",
+    "Ruiva": "ifce-07",
+    "Tania": "ifce-08",
+    "Yasmin": "ifce-09"
+  },
+  "angulos": {
+    "1": "frontal",
+    "2": "lateral direito (+45°)",
+    "3": "lateral esquerdo (-45°)"
+  }
+}

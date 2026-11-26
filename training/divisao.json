@@ -1,0 +1,39 @@
+{
+  "_sobre": "Divisão fixa por sinalizador (quem está no teste nunca aparece no treino). Sorteada uma vez com random.Random(2026); os sinalizadores minds-03 e minds-09 ficaram fora do sorteio do teste por terem gravações faltando. O IFCE publicou vídeos de 9 sinalizadores (o artigo cita 10): 5/2/2.",
+  "treino": [
+    "minds-01",
+    "minds-03",
+    "minds-04",
+    "minds-05",
+    "minds-06",
+    "minds-08",
+    "minds-09",
+    "minds-10",
+    "ifce-01",
+    "ifce-03",
+    "ifce-05",
+    "ifce-06",
+    "ifce-08"
+  ],
+  "validacao": [
+    "minds-11",
+    "minds-12",
+    "ifce-07",
+    "ifce-09"
+  ],
+  "teste": [
+    "minds-02",
+    "minds-07",
+    "ifce-02",
+    "ifce-04"
+  ],
+  "webcam": {
+    "_sobre": "Gravações próprias de webcam. Sinais: só avaliação (nunca treino). \"Nenhum sinal\": por sessão, 1 → treino, 2 → validação, 3 → teste, 4 em diante → treino.",
+    "nenhum_por_sessao": {
+      "1": "treino",
+      "2": "validacao",
+      "3": "teste"
+    },
+    "nenhum_outras_sessoes": "treino"
+  }
+}

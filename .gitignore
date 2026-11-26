@@ -69,3 +69,11 @@ spikes/
 # Relatórios do Playwright (screenshots e conteúdo das telas de teste)
 playwright-report/
 test-results/
+
+# Treino (training/): dados nunca no git (ficam em SINALUME_DATA_DIR, fora do repositório)
+/training/**/*.npz
+/training/**/*.zip
+/training/**/*.task
+/training/**/*.pt
+/training/**/*.pkl
+/training/.venv/

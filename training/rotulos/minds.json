@@ -1,0 +1,25 @@
+{
+  "_sobre": "Mapa versionado de rótulos do MINDS-Libras RGB (Zenodo 2667329). Os nomes de arquivo seguem 'SinalizadorNN/Canon/<nº><Sinal>SinalizadorNN-<repetição>.mp4', sem acentos. O número e o nome do sinal precisam concordar. Entradas __MACOSX/ (metadados do macOS) são ignoradas.",
+  "sinais": {
+    "01": ["Acontecer", "ACONTECER"],
+    "02": ["Aluno", "ALUNO"],
+    "03": ["Amarelo", "AMARELO"],
+    "04": ["America", "AMÉRICA"],
+    "05": ["Aproveitar", "APROVEITAR"],
+    "06": ["Bala", "BALA"],
+    "07": ["Banco", "BANCO"],
+    "08": ["Banheiro", "BANHEIRO"],
+    "09": ["Barulho", "BARULHO"],
+    "10": ["Cinco", "CINCO"],
+    "11": ["Conhecer", "CONHECER"],
+    "12": ["Espelho", "ESPELHO"],
+    "13": ["Esquina", "ESQUINA"],
+    "14": ["Filho", "FILHO"],
+    "15": ["Maca", "MAÇÃ"],
+    "16": ["Medo", "MEDO"],
+    "17": ["Ruim", "RUIM"],
+    "18": ["Sapo", "SAPO"],
+    "19": ["Vacina", "VACINA"],
+    "20": ["Vontade", "VONTADE"]
+  }
+}

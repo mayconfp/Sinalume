@@ -99,7 +99,42 @@ jobs:
           enable-cache: false
 
       - name: bandit (severidade média ou alta)
-        run: uvx --python 3.12 --from bandit==1.9.4 bandit -r backend/src -ll
+        run: uvx --python 3.12 --from bandit==1.9.4 bandit -r backend/src training/src -ll
+
+  # Treino (training/): só os testes, sem baixar datasets. O torch vem do índice de CPU (sem CUDA).
+  training:
+    name: Treino (testes, sem datasets)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      - name: Instalar dependências (uv.lock)
+        working-directory: training
+        run: uv sync --frozen
+
+      - name: pip-audit
+        working-directory: training
+        run: uv run --frozen pip-audit --progress-spinner off
+
+      # O pip-audit pula o torch do índice de CPU ("2.15.0+cpu" não existe no PyPI): confere a
+      # versão base, que tem os mesmos avisos de segurança.
+      - name: pip-audit do torch
+        working-directory: training
+        run: |
+          echo "torch==2.15.0" > "$RUNNER_TEMP/torch.txt"
+          uv run --frozen pip-audit --progress-spinner off --no-deps --disable-pip -r "$RUNNER_TEMP/torch.txt"
+
+      - name: Testes
+        working-directory: training
+        run: uv run --frozen pytest -q -rs
 
   frontend:
     name: Front (lockfile, auditoria, lint, tipos, testes e build)
