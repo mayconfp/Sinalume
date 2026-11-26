@@ -28,17 +28,38 @@ Obrigatório em todo código do projeto. Nenhuma regra pode ser pulada.
 - Evitar regex complexas sobre texto do usuário (anti ReDoS).
 
 ## Headers HTTP
-Aplicados em todas as respostas pelo `main.py`:
+A API (`main.py`) e o servidor do player (`player_server/app.py`) aplicam os headers em todas as
+respostas, inclusive as de erro.
+
+Em todas as origens:
 - `Strict-Transport-Security: max-age=63072000; includeSubDomains`
-- `Content-Security-Policy` com nonce por requisição. Proibido `unsafe-inline` e `unsafe-eval`.
+- `Content-Security-Policy` com nonce por requisição. Proibido `unsafe-inline` e `unsafe-eval`, com uma
+  única exceção (abaixo).
 - `X-Content-Type-Options: nosniff`
-- `X-Frame-Options: DENY`
-- `Referrer-Policy: strict-origin-when-cross-origin`
-- `Permissions-Policy: camera=(self), microphone=(self)`, com os demais recursos desligados.
-- `Cross-Origin-Opener-Policy: same-origin` e `Cross-Origin-Resource-Policy: same-origin`.
-- O `index.html` do app usa `Referrer-Policy: same-origin` e um CSP próprio com Trusted Types
-  (`require-trusted-types-for 'script'`). O player do avatar, em origem separada, tem CSP próprio
-  (ver `docs/architecture.md`).
+- `Cross-Origin-Resource-Policy: same-origin`
+- `Cache-Control: no-store`, menos nos arquivos de `/assets/` do build, que têm hash no nome.
+- Sem o header `Server`.
+
+Por origem:
+
+| | API | App (`index.html` do build) | Player do avatar |
+| --- | --- | --- | --- |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | `same-origin` | `no-referrer` |
+| `Permissions-Policy` | `camera=(self), microphone=(self)`, os demais desligados | igual à API | todos desligados |
+| Moldura | `X-Frame-Options: DENY` e `frame-ancestors 'none'` | igual à API | sem `X-Frame-Options`; `frame-ancestors` só com a origem do app |
+| `Cross-Origin-Opener-Policy` | `same-origin` | `same-origin` | não se aplica (conteúdo de iframe) |
+| CSP | `default-src 'none'`, nonce | nonce, Trusted Types (`require-trusted-types-for 'script'`), `form-action 'none'` | ver a exceção abaixo |
+
+**Exceção do `unsafe-eval`, só no player do avatar.** O build Unity do player do VLibras chama os
+próprios callbacks por `eval`; sem `'unsafe-eval'`, o avatar não funciona. Por isso, e só por isso, o
+CSP do player tem `'unsafe-eval'`, com estas condições obrigatórias:
+- o player fica numa origem separada do app e da API, e não recebe os cookies do app;
+- o app o abre num iframe com `sandbox`, `allow=""` e `referrerpolicy="no-referrer"`;
+- a comunicação é só por `postMessage`, com a origem, a janela e o formato da mensagem conferidos dos
+  dois lados.
+
+O CSP do app e o da API continuam sem `unsafe-*`. A exceção não vale para nenhuma outra origem. Motivo,
+teste e plano de saída: `docs/adr/004-avatar-vlibras-em-origem-isolada.md`.
 
 ## Criptografia
 - Senhas com Argon2id, usando `pwdlib` ou `argon2-cffi`. Não usar `passlib`.
@@ -48,26 +69,65 @@ Aplicados em todas as respostas pelo `main.py`:
 - Comparação de segredos sempre com `hmac.compare_digest`.
 
 ## Sessão e autenticação
-- Tokens em cookie `httpOnly`, `Secure` e `SameSite`, com proteção CSRF.
+- Tokens de sessão (acesso e refresh) em cookie `HttpOnly`, `Secure` e `SameSite`, com proteção CSRF.
+  O cookie do token CSRF é o único legível pelo JavaScript, de propósito (double submit), e vale só
+  junto com a sessão.
 - JWT de acesso com vida curta.
 - Refresh token com rotação a cada uso e revogação. Reuso de um refresh token já trocado revoga a sessão inteira.
 - Bloqueio progressivo contra força bruta no login e no MFA.
-- Login, cadastro e "esqueci a senha" devolvem a mesma mensagem, no mesmo tempo, exista ou não o e-mail (`AUTH_MIN_RESPONSE_MS`).
+- Login, cadastro e "esqueci a senha" devolvem a mesma mensagem, em tempo parecido, exista ou não o e-mail.
+  Cadastro e "esqueci a senha" respondem depois de um tempo mínimo (`AUTH_MIN_RESPONSE_MS`); o login
+  faz o mesmo trabalho nos dois casos.
 - Token de reset de senha de uso único, com validade curta e salvo como hash.
 - Redirecionamento após o login só para rotas internas.
 
 ## Front-end
+- O front nunca é barreira de segurança. Toda regra vale e é testada no backend; a validação no front
+  é só para avisar antes de enviar.
 - Saída do LLM e transcrições sempre renderizadas como texto.
-- Proibido `dangerouslySetInnerHTML`.
+- Proibido `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`,
+  `srcdoc`, `createContextualFragment`, `eval`, `new Function` e afins. Todos são erro de lint, e um
+  teste impede desligar essas regras.
 - Nada de entrada de usuário em `style` ou em classes CSS dinâmicas.
+- CSP do build com nonce por requisição, Trusted Types, `form-action 'none'` e `frame-ancestors 'none'`.
+  O CSP vale e é testado no build; no desenvolvimento ele só avisa (`Report-Only`).
+- Nada sensível no navegador: transcrição, glosa e dados da conversa nunca vão para `localStorage`,
+  `sessionStorage`, IndexedDB, Cache Storage ou console. Sem service worker.
+- Nenhum segredo em variáveis `VITE_*`.
+- O cliente da API só aceita caminhos internos (cookies e token CSRF nunca saem da origem). Respostas
+  validadas com Zod, em modo `jitless`, antes de usar.
+- `postMessage` sempre com `targetOrigin` explícito. Ao receber, conferir a origem, a janela de origem e
+  o formato da mensagem.
+- Microfone (e câmera, quando houver) só por ação do usuário, com indicador visível. As tracks são
+  liberadas ao parar, ao trocar de rota e com a aba oculta.
+- Iframe do player com `sandbox`, `allow=""` e `referrerpolicy="no-referrer"`.
+- O player não guarda sinais no navegador (fora do cache do Unity e com `no-store`) e tem o console
+  silenciado.
+- Links externos só com `http:` ou `https:` e `rel="noopener noreferrer"`. O `next` depois do login
+  só aceita rotas internas.
+- Sem source maps públicos, sem analytics e sem scripts de terceiros. Fontes e ícones servidos pela
+  própria origem.
+- Formulários com `autocomplete` correto e sem `maxLength` no campo de senha.
 
 ## IA e LLM
 - Texto transcrito, sinais e qualquer conteúdo de usuário são dados, nunca instruções.
 - Prompt de sistema separado do conteúdo do usuário. Nunca concatenar instruções com texto de usuário.
-- Saída do LLM sempre validada por um schema Pydantic antes de ser usada.
+- No caminho de tradução, o LLM só recebe glosa validada pelo alfabeto de glosa, nunca texto livre.
+- Saída do LLM sempre validada por um schema Pydantic estrito antes de ser usada. O LLM nunca
+  acrescenta informação que a glosa não tem.
+- A autoavaliação de confiança do próprio modelo não é usada como sinal.
+- Se o LLM falhar (erro, timeout, saída inválida ou teto atingido), a tela mostra a glosa, nunca uma
+  frase inventada.
 - Agentes só com ferramentas de uma lista fechada. Nenhuma ferramenta escreve no banco ou executa código.
+- Agentes futuros também têm: limite de passos por execução; registro de cada chamada de ferramenta,
+  sem conteúdo pessoal; teste de prompt injection para cada ferramenta.
+- Conjunto de avaliação versionado, rodado a cada troca de modelo ou de prompt.
 - Toda chamada de LLM tem timeout, limite de tokens e teto de gasto por usuário.
+- Conta e chave de LLM de desenvolvimento separadas das de produção, com limite de gasto configurado
+  no provedor.
 - Nunca enviar segredos, IDs internos ou dados de outros usuários ao LLM.
+- Enviar dados ao provedor de LLM é transferência internacional de dados (LGPD, art. 33): a política
+  de privacidade cita o provedor, e a retenção de dados dele é conferida antes de produção.
 - Tokens do LiveKit gerados só no servidor, com expiração curta e acesso a uma sala só.
 
 ## Machine learning
@@ -76,11 +136,35 @@ Aplicados em todas as respostas pelo `main.py`:
 - Uploads validados por magic bytes, tamanho e duração, nunca só pela extensão.
 - Contribuições de sinais ao dataset passam por revisão antes de entrar no treino (anti envenenamento).
 
+## Armazenamento de objetos
+Detalhes em `docs/security.md`.
+- Buckets privados, um por finalidade, sem acesso público.
+- Um token por bucket, com a permissão mínima. Nenhum token de administração no servidor.
+- Upload sempre pela API, que valida tudo antes de gravar. O navegador nunca recebe credencial nem URL
+  de escrita.
+- Nomes dos objetos gerados no servidor. Nada vindo do usuário entra na chave.
+- URLs assinadas só para `GET`, de um objeto, com validade de até 5 minutos.
+- Dados criptografados do nosso lado antes de enviar, com chaves nossas.
+- Retenção definida para cada bucket.
+- Áudio e vídeo bruto nunca são armazenados.
+- Armazenar fora do Brasil é transferência internacional de dados (LGPD, art. 33).
+
 ## Segredos
 - Segredos só no `.env`, que nunca é commitado. O `.env.example` tem só os nomes das variáveis.
 - Todas as variáveis obrigatórias são validadas no startup em `core/config.py`. Sem elas a API não sobe.
 - Nunca colocar segredos em código, logs ou commits. O pre-commit com gitleaks bloqueia commits com segredos.
 - Em produção, segredos via Docker secrets, com rotação periódica.
+
+## Cadeia de suprimentos
+- Python: `uv.lock` com hashes; `pip-audit` no CI.
+- Front: `npm ci --ignore-scripts`, e o `frontend/.npmrc` com `ignore-scripts=true`.
+- Lockfile do front só com pacotes do registro oficial e `integrity` sha512, conferido no CI.
+- `npm audit signatures` no CI.
+- `npm audit` de produção com zero alertas. No desenvolvimento, só alertas de uma allowlist em que cada
+  entrada vence em até 30 dias.
+- Versões novas só depois de duas semanas publicadas, menos as correções de segurança.
+- Actions do GitHub fixadas por SHA de commit.
+- Node e Python fixados (`.node-version` e `.python-version`). Imagens Docker por tag e digest.
 
 ## Logs
 - Logs sem dados pessoais, tokens ou conteúdo de conversas.
@@ -98,8 +182,21 @@ Aplicados em todas as respostas pelo `main.py`:
 - Banco e Redis fora da internet, acessíveis só pela rede interna.
 - Só ficam abertas a porta 443 e as portas UDP do LiveKit.
 
+## Deploy e borda
+Cadeia de produção: Cloudflare → nginx → API.
+- O nginx não acrescenta nem sobrescreve headers: todos saem da API.
+- O Cloudflare nunca guarda em cache HTML nem respostas da API. Só `/assets/` com hash no nome.
+- Rocket Loader, Email Obfuscation, Web Analytics e Zaraz desligados (eles reescrevem scripts e HTML e
+  quebram o CSP).
+- IP real: o nginx só aceita `CF-Connecting-IP` vindo das faixas de IP do Cloudflare. O uvicorn confia
+  só no IP do nginx (`FORWARDED_ALLOW_IPS`).
+- O firewall da origem só aceita HTTP(S) vindo do Cloudflare. As portas UDP do LiveKit ficam abertas
+  direto, sem passar pelo Cloudflare.
+- O Cloudflare aparece como operador de dados na política de privacidade.
+
 ## Produção
-- `/docs` e `/redoc` desligados ou protegidos por autenticação.
+- `/docs` e `/redoc` desligados ou protegidos por autenticação. No desenvolvimento, o `/docs` carrega o
+  Swagger UI de um CDN, com CSP e nonce; isso nunca vale em produção.
 - Modo debug desligado.
 - `/healthz` sem versões nem configuração na resposta.
 - Ambientes de dev e produção separados, sem dados reais em dev.
@@ -113,7 +210,20 @@ Aplicados em todas as respostas pelo `main.py`:
 ## Testes
 - Toda funcionalidade nova tem teste, incluindo casos de entrada maliciosa.
 - Manter `tests/test_security_hardening.py` atualizado: headers, CORS, segredos, IDOR e injection.
+- `tests/test_security_doc.py` confere que este documento e o código continuam batendo.
 
 ## Checklists de referência
 - [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/), nível 2: meta de verificação para a API e o front-end.
 - [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/): riscos da camada de IA (prompt injection, saída insegura, envenenamento de dados, gasto sem limite).
+
+## Pendências conhecidas
+Regras acima que ainda não são cumpridas. Cada uma tem o item do roteiro onde entra
+(`docs/escopo.md`, "Roteiro até o MVP"). Quando uma for feita, sai desta lista.
+- **semgrep no CI:** item 10 (deploy).
+- **trivy nas imagens Docker:** item 10 (deploy), junto com a imagem da API.
+- **Retenção agendada (`DATA_RETENTION_DAYS`):** item 8 (dataset).
+- **Alertas de picos de 401/403 e de gasto com LLM:** item 10 (deploy).
+- **Documento de resposta a vazamento de chave** (`docs/resposta-vazamento.md`): item 10 (deploy). A
+  regra está em "Processo e monitoramento", mas o documento ainda não existe.
+- **As seções Infraestrutura, Produção e Deploy e borda valem a partir do item 10 (deploy).** Antes
+  disso, o projeto roda só em desenvolvimento.

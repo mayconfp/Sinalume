@@ -1,39 +1,145 @@
 # Sinalume
 
-**A comunicação não tem barreiras** · Tecnologia • Libras • Acessibilidade
+**A comunicação não tem barreiras**
 
-O Sinalume é um tradutor de conversa entre pessoas ouvintes e pessoas surdas, nas duas direções:
+Imagine uma conversa por vídeo entre duas pessoas. Uma fala português. A outra é surda e se comunica
+em Libras. A ideia do Sinalume é que cada uma fale na própria língua: a voz de uma vira Libras na tela
+da outra, e os sinais, de volta, viram texto.
 
-- **Voz → Libras:** a pessoa ouvinte fala, o sistema transcreve e gera a glosa em Libras, que um avatar sinaliza.
-- **Libras → texto e voz:** a câmera capta os sinais, um classificador treinado reconhece cada sinal e o
-  sistema mostra a frase em português e a fala em voz alta.
+<!-- demo.gif: avatar sinalizando uma frase falada -->
 
-O MVP roda localmente, numa interface web, e reconhece de 10 a 20 sinais isolados. Escopo, ferramentas e
-decisões estão em [docs/escopo.md](docs/escopo.md); as regras de segurança, em [docs/security.md](docs/security.md).
+## Por que isso importa
 
-## Estado atual
+Libras não é português em gestos. É uma língua completa, com gramática própria, e para muitas pessoas
+surdas o português é uma segunda língua. Por isso, legenda nem sempre resolve: a conversa precisa
+acontecer em Libras.
 
-| Parte | Situação |
-| --- | --- |
-| Backend FastAPI com headers de segurança, CORS, limites de corpo e rate limit (Redis) | Pronto |
-| Autenticação: cadastro, verificação de e-mail, login com JWT em cookie, sessões e reset de senha | Pronto |
-| MFA (TOTP), antes de qualquer ação de administrador | A fazer |
-| Banco PostgreSQL com RLS, usuário de privilégio mínimo e migrações Alembic | Pronto |
-| Modelos baixados e conferidos por SHA-256 (Whisper, sinais do VLibras e modelo neural opcional) | Pronto |
-| Voz → texto → glosa: rotas `/speech/transcribe`, `/gloss/translate` e `/speech/gloss`, com tempo verbal por oração | Pronto |
-| Front (React): cadastro, verificação de e-mail, entrar e a tela Falar | Pronto |
-| Avatar sinalizando a glosa (player do VLibras em origem isolada, sinais servidos localmente) | Pronto |
-| Reconhecimento de sinais (MediaPipe + classificador) | A fazer |
-| Glosa → frase em português (LLM) e voz (Piper) | A fazer |
-| Tela de conversa com os dois lados (Libras → texto) | A fazer |
+Já existem boas ferramentas que levam o português para Libras, como o
+[VLibras](https://www.vlibras.gov.br/). O caminho contrário, de Libras para o português numa conversa
+real, ainda não tem uma solução madura. É aí que o Sinalume quer chegar.
 
-## Como rodar localmente
+## O que já funciona
+
+Hoje você fala no microfone, e um avatar sinaliza a frase em Libras na tela. Tudo roda no servidor do
+próprio Sinalume: o áudio é transcrito na memória e descartado, sem ser salvo, e nada da conversa vai
+para terceiros.
+
+## Para onde vamos
+
+Próximas etapas:
+
+1. Reconhecer sinais pela câmera e transformá-los em texto.
+2. Montar a frase em português com ajuda de IA.
+3. Uma tela de conversa com os dois lados.
+4. A videochamada em tempo real.
+
+O roteiro completo, com as dependências entre as etapas, está em [docs/escopo.md](docs/escopo.md).
+
+## Como funciona
+
+As etapas com borda tracejada, marcadas "(a fazer)", ainda não existem.
+
+```mermaid
+flowchart LR
+    A["Pessoa ouvinte fala"] --> B["A fala vira texto"]
+    B --> C["O texto vira Libras"]
+    C --> D["Avatar sinaliza para a pessoa surda"]
+
+    E["Pessoa surda sinaliza na câmera (a fazer)"] --> F["Os sinais são reconhecidos (a fazer)"]
+    F --> G["Viram uma frase em português (a fazer)"]
+    G --> H["Texto e voz para a pessoa ouvinte (a fazer)"]
+
+    classDef futuro stroke-dasharray: 6 4
+    class E,F,G,H futuro
+```
+
+## Por dentro
+
+### Diagrama técnico
+
+```mermaid
+flowchart LR
+    subgraph ouvinte["Pessoa ouvinte"]
+        MIC["Microfone"]
+        TELA["Texto e voz na tela (a fazer)"]
+    end
+    subgraph surda["Pessoa surda"]
+        AVATAR["Avatar do VLibras sinaliza"]
+        CAM["Câmera (a fazer)"]
+    end
+
+    MIC --> STT["faster-whisper: fala vira texto"]
+    STT --> GLOSA["vlibras-translator: texto vira glosa"]
+    GLOSA --> AVATAR
+
+    CAM --> MP["MediaPipe no navegador: landmarks (a fazer)"]
+    MP --> CLS["Classificador de sinais (a fazer)"]
+    CLS --> LLM["LLM: glosa vira frase (a fazer)"]
+    LLM --> TELA
+    LLM --> TTS["Piper: frase vira voz (a fazer)"]
+    TTS --> TELA
+
+    LK["LiveKit: videochamada entre os dois lados (a fazer)"]
+    ouvinte -.- LK
+    LK -.- surda
+
+    classDef futuro stroke-dasharray: 6 4
+    class TELA,CAM,MP,CLS,LLM,TTS,LK futuro
+```
+
+### Termos
+
+- **Glosa** é a escrita de Libras com palavras em português, na ordem dos sinais. Por exemplo,
+  "Eu fui até o mercado." vira `PASSADO EU IR ATÉ MERCADO [PONTO]` (o `[PONTO]` marca o fim da
+  frase). O avatar sinaliza a glosa.
+- **Landmarks** são as coordenadas das mãos e do corpo que o MediaPipe extrai da imagem. O plano é que
+  só esses números cheguem ao servidor, nunca o vídeo.
+
+### Decisões principais
+
+- **Python 3.12.** O vlibras-translator, que gera a glosa, declara suporte só à 3.12, e a 3.12 recebe
+  correções de segurança até outubro de 2028. Ver [docs/adr/005-python-3-12.md](docs/adr/005-python-3-12.md).
+- **Glosa por regras como padrão, modo neural opcional.** No teste com 10 frases, o modo neural mudou o
+  sentido de duas e foi cerca de 27 vezes mais lento. Ver
+  [docs/adr/006-glosa-por-regras.md](docs/adr/006-glosa-por-regras.md).
+- **Avatar e sinais servidos por nós.** O player do VLibras e os sinais oficiais vêm do nosso servidor,
+  numa origem separada. Ver [docs/adr/004-avatar-vlibras-em-origem-isolada.md](docs/adr/004-avatar-vlibras-em-origem-isolada.md).
+- **Áudio só em memória.** Ver [docs/ai-and-translation.md](docs/ai-and-translation.md).
+- **Segurança em camadas.** Banco com RLS, cookies seguros, CSP e rate limit. O front nunca é barreira
+  de segurança: toda regra vale e é testada no backend. Ver [docs/architecture.md](docs/architecture.md),
+  [docs/architecture.md](docs/architecture.md) e [docs/security.md](docs/security.md).
+- **Machine learning no tempo real; LLM na linguagem.** Reconhecer sinais precisa ser rápido e fica com
+  um modelo pequeno treinado. O LLM só monta a frase, com entrada e saída fixas. Ver
+  [docs/escopo.md](docs/escopo.md) e [docs/ai-and-translation.md](docs/ai-and-translation.md).
+
+### Segurança e privacidade
+
+- Transcrição, glosa e avatar rodam no nosso servidor; o app e o player só se conectam à própria origem
+  (CSP `connect-src 'self'`).
+- O áudio fica só na memória durante a requisição; o texto transcrito não vai para log.
+- Nada da conversa fica guardado no navegador.
+- Cada pessoa só vê os próprios dados, também no banco (RLS: o banco filtra as linhas por usuário).
+- Cadastro, login e "esqueci a senha" respondem igual e em tempo parecido, exista ou não o e-mail.
+
+As regras completas estão em [docs/security.md](docs/security.md).
+
+### Estrutura
+
+- `backend/`: API (FastAPI), servidor do player do avatar, scripts e testes do backend.
+- `frontend/`: o app web (React), com os testes de ponta a ponta.
+- `docs/`: escopo e roteiro do projeto e regras de segurança.
+- `docker/`: script de inicialização do PostgreSQL usado pelo `docker-compose.yml`.
+- `.github/`: CI.
+
+A árvore detalhada está no [CLAUDE.md](CLAUDE.md).
+
+### Como rodar localmente
 
 Requisitos: [uv](https://docs.astral.sh/uv/) (instala o Python 3.12 do projeto sozinho), Node.js na versão
 do `.node-version` (24.22.3), Docker com Compose, Git e o Chrome ou o Edge (para os testes de ponta a ponta).
 Os comandos abaixo são para um terminal Bash (no Windows, o Git Bash).
 
-### 1. Configuração
+#### 1. Configuração
 
 Copie o `.env.example` para `.env` na raiz e preencha os valores. O `.env` nunca vai para o Git.
 
@@ -56,7 +162,7 @@ cd backend && uv run python -c "from cryptography.fernet import Fernet; print(Fe
 
 A API não sobe com segredos fracos, repetidos ou faltando: a configuração é validada no startup.
 
-### 2. Banco, Redis e e-mail
+#### 2. Banco, Redis e e-mail
 
 ```bash
 docker compose up -d --wait
@@ -66,7 +172,7 @@ Sobe o PostgreSQL, o Redis e o Mailpit (e-mails de desenvolvimento em http://127
 `127.0.0.1`. No primeiro start, o `docker/postgres/init/01-roles.sh` cria o usuário dono das tabelas, o
 usuário da API e os bancos `sinalume` e `sinalume_test`.
 
-### 3. Dependências e modelos
+#### 3. Dependências e modelos
 
 ```bash
 cd backend
@@ -79,7 +185,7 @@ uv run python -m scripts.fetch_models --only player   # só o build do player (1
 O script confere o SHA-256 de cada arquivo contra os manifestos versionados em `src/ml/checksums/` e não
 executa nada do que baixa.
 
-### 4. Migrações e conta de administrador
+#### 4. Migrações e conta de administrador
 
 ```bash
 uv run alembic upgrade head
@@ -87,14 +193,14 @@ uv run python -m scripts.hash_password   # gera o ADMIN_PASSWORD_HASH para o .en
 uv run python -m scripts.seed_admin
 ```
 
-### 5. Front
+#### 5. Front
 
 ```bash
 cd frontend
 npm ci --ignore-scripts      # sempre sem scripts de instalação (.npmrc também força isso)
 ```
 
-### 6. Rodar
+#### 6. Rodar
 
 Três processos, cada um num terminal. O player do avatar fica em **outra origem** (`127.0.0.1:8001`) de
 propósito: ele precisa de `'unsafe-eval'` e não pode receber os cookies do app.
@@ -125,7 +231,7 @@ A API serve o build com o CSP de verdade (nonce por requisição e Trusted Types
 
 Em `ENVIRONMENT=development`, a documentação interativa da API fica em http://127.0.0.1:8000/docs.
 
-### 7. Testes
+#### 7. Testes
 
 ```bash
 cd backend
@@ -149,34 +255,12 @@ E2E_VOZ=1 npm run test:e2e:voz                         # ponta a ponta com fala 
   assinaturas dos pacotes, lint, tipos, Vitest, build sem source maps e gitleaks no build; e o Playwright
   de segurança e acessibilidade no build.
 
-## Créditos
+## Créditos e licenças
 
-| Projeto | Uso no Sinalume | Licença |
-| --- | --- | --- |
-| [VLibras](https://www.vlibras.gov.br/) — LAViD/UFPB | Sinais do avatar (bundles 2018.3.1) | GPL-3.0 |
-| [vlibras-translator](https://github.com/spbgovbr-vlibras/vlibras-translator-text-core) — LAViD/UFPB | Texto em português → glosa | LGPL-3.0 |
-| Modelo neural do vlibras-translator (v1.3.4) — LAViD/UFPB | Glosa no modo neural (opcional) | A confirmar com o LAViD (não localizada no repositório) |
-| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) — SYSTRAN | Transcrição de voz | MIT |
-| [Whisper](https://github.com/openai/whisper) — OpenAI, convertido em [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) | Modelo de transcrição | MIT |
-| [spaCy](https://spacy.io/) e [pt_core_news_md](https://huggingface.co/spacy/pt_core_news_md) — Explosion | Análise das frases (tempo verbal) | MIT (spaCy) e CC BY-SA 4.0 (modelo) |
-| [VLibras Player](https://github.com/spbgovbr-vlibras/vlibras-player-webjs) — LAViD/UFPB | Avatar que sinaliza (build Unity, sem modificação) | LGPL-3.0 |
-| [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) — Braille Institute | Fonte do app | OFL-1.1 |
-| [MINDS-Libras](https://huggingface.co/datasets/ibmectech/minds-libras-raw) | Dataset de sinais para o classificador (próxima etapa) | Não declarada no Hugging Face; conferir antes de usar |
+O avatar e os sinais são do VLibras (LAViD/UFPB). A lista completa de terceiros, com licenças, versões e
+referências acadêmicas, está em [CREDITS.md](CREDITS.md).
 
-### Referências acadêmicas
-
-| Trabalho | O que aproveitamos |
-| --- | --- |
-| [Projeto Libras → texto e áudio (Uniube)](https://revistas.uniube.br/index.php/retii/article/download/1971/1755/7307) | Arquitetura completa: Flutter, MediaPipe, OpenCV, TensorFlow e TTS |
-| [LibrasCam (Unisanta)](https://periodicosunisanta.ojsbr.com/COB/article/download/3056/2931/9529) | Separação entre app e servidor remoto de inferência |
-| [TRALP (PUC-Rio)](https://www.maxwell.vrac.puc-rio.br/27393/27393.PDF) | Tradução bidirecional e silhueta na câmera para enquadrar quem sinaliza |
-| [Aprendizado de máquina para sinais em Libras (IFS Lagarto)](https://sol.sbc.org.br/index.php/erbase/article/download/39317/39089) | Comparação de RNN, Random Forest e XGBoost sobre landmarks do MediaPipe |
-| [Alfabeto manual com ML leve (SBC)](https://sol.sbc.org.br/index.php/wperformance/article/download/43171/42937/) | Modelo leve com MediaPipe e acurácia acima de 96% |
-| [Reconhecimento de sinais com DTW (PUC Minas)](https://sol.sbc.org.br/index.php/webmedia/article/download/30299/30105) | Sinais dinâmicos no MINDS-Libras; código em [libras-sign-recognition](https://github.com/IMScience-PPGINF-PucMinas/libras-sign-recognition) |
-| [Protótipo web com CNN (SBC/ENIAC)](https://sol.sbc.org.br/index.php/eniac/article/download/38855/38628) | Integração de modelo treinado com uma página web |
-| [Contexto e cenário de aplicação (Leonardo Maioli)](https://leonardomaioli.github.io/computer_vision_2025/etapa1-CA/contexto-cenario-aplicacao.pdf) | Desafios reais (iluminação, fundo, ângulo, velocidade) como checklist de testes |
-
-## Licença
+### Licença do Sinalume
 
 O Sinalume **ainda não tem licença definida**, e por isso nenhum uso, cópia ou redistribuição está
 autorizado por enquanto. A escolha depende da análise das licenças do VLibras:

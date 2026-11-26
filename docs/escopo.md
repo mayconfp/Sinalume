@@ -1,10 +1,12 @@
 # Projeto Tradutor Libras: Escopo do MVP e Ferramentas
 
-Nov 6, 2026
+Nov 6, 2026 · atualizado em 2026-11-26
 
 ## Visão geral e abordagem
 
-O projeto é um tradutor de conversa em tempo real entre ouvintes e pessoas surdas, nas duas direções. A abordagem é híbrida: modelos prontos para tudo que já está resolvido e machine learning treinado só para reconhecer sinais de Libras, porque não existe modelo pronto e confiável para Libras → texto.
+O projeto é um tradutor de conversa em tempo real entre ouvintes e pessoas surdas, nas duas direções. O **objetivo final do MVP é uma videochamada em tempo real** entre uma pessoa ouvinte e uma pessoa surda. A etapa atual é uma tela local, que já faz a direção voz → Libras.
+
+A abordagem é híbrida: modelos prontos para tudo que já está resolvido e machine learning treinado só para reconhecer sinais de Libras, porque não existe modelo pronto e confiável para Libras → texto.
 
 O diferencial está na direção surdo → ouvinte. Português → Libras já é coberto por Hand Talk e VLibras; Libras → texto ainda não tem um produto maduro para o público geral.
 
@@ -15,27 +17,29 @@ As duas direções seguem estes fluxos:
 
 ## Escopo do MVP
 
-O MVP roda localmente, numa interface web, e reconhece de 10 a 20 sinais isolados.
+O MVP reconhece de 10 a 20 sinais isolados e termina numa videochamada entre as duas pessoas.
 
 **Entra:**
 
-1. **Voz → Libras:** o ouvinte fala, o sistema transcreve e o avatar sinaliza.
+1. **Voz → Libras:** o ouvinte fala, o sistema transcreve e o avatar sinaliza. (Feito, numa tela local.)
 2. **Libras → texto/voz:** reconhecer de 10 a 20 sinais isolados pela webcam e exibir o texto ou falar a frase.
 3. **Tela de conversa:** uma interface web com os dois lados da conversa, rodando local.
+4. **Videochamada:** as duas pessoas em lugares diferentes, com o LiveKit.
 
-**Fica fora:** frases contínuas em Libras, app mobile, deploy em nuvem e expressões faciais como gramática.
+**Fica fora:** frases contínuas em Libras, app mobile e expressões faciais como gramática.
 
 ## Ferramentas prontas (sem treino)
 
-Todas as ferramentas abaixo são gratuitas e rodam localmente.
+Todas rodam no nosso servidor, menos duas: o MediaPipe, que roda no navegador de quem sinaliza e envia
+só os landmarks, e o LLM, que é uma API externa paga por uso (ver "IA e agentes").
 
 | Função | Ferramenta | Repositório |
 | --- | --- | --- |
 | Transcrição de voz (STT) | faster-whisper | [github.com/SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
 | Texto → glosa em Libras | vlibras-translator 1.3.3 (LAViD-UFPB, LGPL-3.0; publicado no TestPyPI) | [github.com/spbgovbr-vlibras/vlibras-translator-text-core](https://github.com/spbgovbr-vlibras/vlibras-translator-text-core) |
-| Avatar que sinaliza | react-vlibras | [github.com/djpfs/react-vlibras](https://github.com/djpfs/react-vlibras) |
-| Pontos-chave de mãos, corpo e rosto | MediaPipe Holistic | [github.com/google-ai-edge/mediapipe](https://github.com/google-ai-edge/mediapipe) |
-| Glosa → frase em português | LLM local (Qwen ou Llama) via Ollama, orquestrado com LangChain | [github.com/ollama/ollama](https://github.com/ollama/ollama) |
+| Avatar que sinaliza | VLibras Player (build Unity, LGPL-3.0) com os sinais oficiais (GPL-3.0), servidos por nós | [github.com/spbgovbr-vlibras/vlibras-player-webjs](https://github.com/spbgovbr-vlibras/vlibras-player-webjs) |
+| Pontos-chave de mãos e corpo | MediaPipe Tasks (`HandLandmarker` e `PoseLandmarker`), no navegador; no treino, a versão Python com os mesmos modelos | [github.com/google-ai-edge/mediapipe](https://github.com/google-ai-edge/mediapipe) |
+| Glosa → frase em português | API de LLM chamada com `httpx` + Pydantic, sem SDK; Ollama como provedor opcional | [docs/ai-and-translation.md](../docs/ai-and-translation.md) |
 | Fala (TTS) com voz pt\_BR | Piper | [github.com/OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) (o antigo rhasspy/piper foi descontinuado) |
 
 ## Machine learning (o que você treina)
@@ -43,29 +47,44 @@ Todas as ferramentas abaixo são gratuitas e rodam localmente.
 Você só treina o classificador de sinais. Ele é um modelo pequeno, que roda até em CPU, sobre as sequências de landmarks que o MediaPipe já extrai.
 
 - **Classificador:** PyTorch com LSTM ou GRU sobre as sequências de landmarks. Comece com Random Forest para validar rápido e depois evolua.
-- **Dataset:** [MINDS-Libras](https://huggingface.co/datasets/ibmectech/minds-libras-raw), com 800 vídeos de 20 sinais isolados, gravados por 8 sinalizadores.
+- **Datasets** (ambos CC BY 4.0, podem ser usados com atribuição; ver [CREDITS.md](../CREDITS.md)):
+  - [MINDS-Libras](https://zenodo.org/records/2667329) no Zenodo: cerca de 1.200 vídeos RGB de 20 sinais isolados, gravados 5 vezes por 12 sinalizadores, com fundo chroma key. A cópia no Hugging Face não declara licença e não é usada.
+  - [dataset-libras do IFCE Aracati](https://github.com/jmsousa07/dataset-libras): 260 vídeos de 10 sinais, gravados por 9 sinalizadores (o artigo cita 10) em 3 ângulos de câmera.
+  - Gravações nossas pela webcam (só landmarks), para avaliar com câmera comum e para a classe "nenhum sinal".
+- **Treino:** em `training/`, fora da API; plano em [docs/machine-learning.md](../docs/machine-learning.md).
 - **Referência simples:** [Jovinull/SignForest](https://github.com/Jovinull/SignForest), com MediaPipe, Random Forest e inferência pela webcam.
 - **Referência mais robusta:** [IMScience-PPGINF-PucMinas/libras-sign-recognition](https://github.com/IMScience-PPGINF-PucMinas/libras-sign-recognition), que usa o MINDS-Libras.
 
 ## IA e agentes
 
-O reconhecimento de sinais continua no ML treinado; LLMs e agentes entram na camada de linguagem e contexto. Um LLM genérico não substitui o classificador: viu pouco vídeo de Libras, o Claude recebe imagens mas não vídeo nem áudio direto, e chamar um modelo grande a cada poucos frames é caro e lento para tempo real.
+O reconhecimento de sinais continua no ML treinado; LLMs entram na camada de linguagem. Um LLM genérico não substitui o classificador: viu pouco vídeo de Libras, o Claude recebe imagens mas não vídeo nem áudio direto, e chamar um modelo grande a cada poucos frames é caro e lento para tempo real.
 
-**Onde os agentes entram:**
+Regra prática: ML no laço de tempo real; LLMs e agentes onde alguns centésimos de segundo a mais não atrapalham.
 
-1. **Glosa → português fluente:** o classificador devolve palavras soltas ("EU IR MERCADO AMANHÃ") e o LLM monta a frase natural.
-2. **Desambiguação por contexto:** o classificador manda os 3 sinais mais prováveis e o LLM escolhe o que faz sentido na conversa.
-3. **Português → Libras melhor:** o LLM simplifica a frase antes do VLibras para melhorar a glosa.
-4. **Fallback multimodal:** com confiança baixa no classificador, enviar alguns frames ao Claude ou ao Gemini como segunda opinião (experimental).
-5. **Agente de dataset:** organizar vídeos, sugerir rótulos, rodar avaliações e apontar os sinais com mais erro.
-6. **Servidor MCP:** expor o tradutor como ferramentas (`traduzir_video_libras`, `texto_para_glosa`) para qualquer agente usar.
+**O caminho em tempo real é um pipeline, não um agente.** Sinais → classificador → LLM → frase, com **uma** chamada de LLM de entrada e saída fixas: entra a glosa validada pelo alfabeto, sai a frase validada por um schema. Não há ferramentas nem decisões do modelo sobre o que fazer a seguir.
+
+- **Glosa → português fluente:** o classificador devolve palavras soltas ("EU IR MERCADO AMANHÃ") e o LLM monta a frase natural. Recomendação provisória de modelo: `gpt-6.2-sol` com `reasoning_effort` `low` (0 erros de sentido nas rodadas 2 e 3 do spike, p95 de 1,3 a 1,4 s, cerca de US$ 1,09 por mil frases). Fica provisória até alguém fluente em Libras revisar as frases esperadas. Detalhes em [docs/ai-and-translation.md](../docs/ai-and-translation.md).
+- **Na videochamada,** o worker do LiveKit Agents (em `agent/`, fora da API) cuida desse pipeline em tempo real.
+
+**Agentes com ferramentas entram só fora da conversa:**
+
+1. **Agente de dataset:** organizar gravações, sugerir rótulos, rodar avaliações e apontar os sinais com mais erro.
+2. **Servidor MCP:** expor o tradutor como ferramentas (`traduzir_video_libras`, `texto_para_glosa`) para qualquer agente usar.
+3. **Talvez, desambiguação por contexto:** o classificador manda os 3 sinais mais prováveis e o LLM escolhe o que faz sentido na conversa. Só depois de medir se ajuda.
+
+**Ideias para avaliar depois do MVP:** o LLM simplificar a frase em português antes do VLibras, para melhorar a glosa; e, com confiança baixa no classificador, mandar alguns frames a um modelo multimodal como segunda opinião (exige revisar a privacidade, porque envia imagem a terceiros).
+
+**Frameworks de agentes (decisão de 2026-11-18):**
+
+- O **Agno** suporta a 3.12 (`requires-python >=3.9,<4`, licença Apache 2.0; conferido no PyPI em 2026-11-18, versão 3.2.1), mas **não entra agora**.
+- Para uma chamada de LLM, basta `httpx` + Pydantic (validado no spike).
+- Para a videochamada, o LiveKit Agents.
+- Quando surgir o primeiro agente com várias ferramentas, um spike compara Agno, LiveKit Agents e implementação própria.
 
 **Modelos para acompanhar:**
 
 - **SignGemma (Google DeepMind):** modelo dedicado a língua de sinais, mais forte em ASL → inglês. Conferir se já foi liberado e se suporta Libras.
 - **Gemma 4:** multimodal, aceita texto, imagem, áudio e vídeo. Serve como comparação e, mais à frente, para fine-tuning com vídeos de Libras.
-
-Regra prática: ML no laço de tempo real; LLMs e agentes onde alguns centésimos de segundo a mais não atrapalham.
 
 ## Stack do projeto
 
@@ -73,29 +92,29 @@ A stack aproveita o que você já usa no dia a dia.
 
 | Camada | Tecnologia | Papel no projeto |
 | --- | --- | --- |
-| Backend | FastAPI + WebSocket | Streaming de áudio e frames entre o navegador e os modelos |
-| Filas | Celery + Redis | Inferência pesada fora da requisição, se a latência pedir |
-| Frontend | React | Captura de webcam e microfone, avatar VLibras e tela de conversa |
-| Infraestrutura | Docker Compose | Subir backend, Redis, Ollama e frontend localmente |
+| Backend | FastAPI (WebSocket quando entrar o reconhecimento de sinais) | API, auth e os modelos de voz e glosa |
+| Filas | Celery + Redis, só se a latência pedir | Inferência pesada fora da requisição |
+| Frontend | React + Vite + TypeScript | Captura de microfone (e de webcam, depois), avatar e telas |
+| Infraestrutura | Docker Compose | PostgreSQL, Redis e Mailpit (só em desenvolvimento) |
 
 ## Hospedagem e streaming
 
-Uma VPS só com CPU basta para o MVP, desde que o MediaPipe rode no navegador e o servidor receba apenas landmarks, não vídeo. O LiveKit entra como camada de comunicação em tempo real quando houver chamadas remotas.
+Uma VPS só com CPU basta para o MVP, desde que o MediaPipe rode no navegador e o servidor receba apenas landmarks, não vídeo. O LiveKit entra como camada de comunicação em tempo real na videochamada.
 
 | Ferramenta | Onde entra | Como é usada |
 | --- | --- | --- |
 | MediaPipe (versão web) | Navegador do usuário | Extrai os landmarks da pessoa surda e envia só os números ao servidor, o que deixa a VPS leve |
 | [LiveKit](https://docs.livekit.io/agents) (servidor) | Transporte de áudio, vídeo e dados | Salas WebRTC com o ouvinte, a pessoa surda e o agente; latência baixa e cancelamento de eco; open source (Apache 2.0) e auto-hospedável |
-| [LiveKit Agents](https://github.com/livekit/agents) | Agente Python dentro da sala | Pipeline STT → LLM → TTS pronto, com detecção de fim de fala; recebe landmarks pelo canal de dados e devolve texto e voz |
+| [LiveKit Agents](https://github.com/livekit/agents) | Worker Python dentro da sala | Pipeline STT → LLM → TTS pronto, com detecção de fim de fala; recebe landmarks pelo canal de dados e devolve texto e voz |
 | FastAPI | Backend de apoio | Gera tokens de acesso às salas, expõe a API REST, roda o servidor MCP e cuida do dataset |
 | API de LLM paga por uso | Camada de linguagem | Glosa → frase; tende a sair mais barata e rápida do que o Ollama numa VPS pequena |
 
 **Fluxo numa sala do LiveKit:**
 
-1. **Voz → Libras:** o agente recebe o áudio do ouvinte, transcreve, gera a glosa e envia pelo canal de dados; o avatar do VLibras sinaliza na tela da pessoa surda.
-2. **Libras → voz:** o navegador da pessoa surda envia os landmarks; o agente classifica os sinais, o LLM monta a frase e o agente publica texto e voz na sala.
+1. **Voz → Libras:** o worker recebe o áudio do ouvinte, transcreve, gera a glosa e envia pelo canal de dados; o avatar do VLibras sinaliza na tela da pessoa surda.
+2. **Libras → voz:** o navegador da pessoa surda envia os landmarks; o worker classifica os sinais, o LLM monta a frase e o worker publica texto e voz na sala.
 
-**Quando adotar o LiveKit:** numa tela só, com as duas pessoas lado a lado, o WebSocket do FastAPI resolve. O LiveKit passa a valer a pena para chamadas remotas ou para aproveitar o pipeline de voz pronto.
+**Quando adotar o LiveKit:** numa tela só, com as duas pessoas lado a lado, o WebSocket do FastAPI resolve. O LiveKit entra na videochamada, a etapa final do MVP.
 
 **Onde hospedar** (compare os preços na hora de contratar):
 
@@ -112,20 +131,36 @@ A AzuraCast não entra no projeto: ela gerencia rádio web de um para muitos, co
 
 ## Ordem de execução
 
-Comece pela direção voz → Libras, porque ela só usa peças prontas e entrega resultado visível rápido.
+**Feito:**
 
 - [x] Voz → Libras: faster-whisper + vlibras-translator + avatar do VLibras funcionando de ponta a ponta
   - [x] faster-whisper e vlibras-translator validados no spike (glosa por regras × neural)
   - [x] Modelos baixados e conferidos por SHA-256 (`scripts/fetch_models.py`) e carregados no registry
   - [x] Backend com auth, banco (RLS) e rate limit
-  - [x] Rotas speech/ e gloss/ (áudio → texto → glosa, com tempo verbal)
+  - [x] Rotas speech/ e gloss/ (áudio → texto → glosa, com tempo verbal por oração)
   - [x] Avatar sinalizando a glosa (player do VLibras em origem isolada) e tela Falar
-- [ ] Rodar o SignForest localmente para entender o pipeline com o MediaPipe
-- [ ] Baixar o MINDS-Libras e treinar o classificador (Random Forest primeiro, depois LSTM/GRU)
-- [ ] Integrar o reconhecimento de sinais no FastAPI com WebSocket
-- [ ] Adicionar LLM (glosa → frase) e Piper TTS
-- [ ] Montar a tela de conversa com os dois lados
-- [ ] Validar com pessoas surdas (associações locais ou o curso de Letras-Libras)
+- [x] CI com testes, auditoria de dependências e testes de segurança no navegador
+- [x] Spike de LLM (glosa → frase), rodadas 1 a 3
+
+## Roteiro até o MVP
+
+Cada item diz do que depende. Itens sem dependência podem andar em paralelo.
+
+1. **Agora, em paralelo** (sem dependência):
+   - **Treino Libras → texto** (Etapa 1 de [docs/machine-learning.md](../docs/machine-learning.md)): landmarks extraídos do MINDS-Libras e do dataset do IFCE (CC BY 4.0, com atribuição), Random Forest como linha de base e depois GRU ou LSTM, com teste em sinalizadores que não aparecem no treino. Pergunta-chave: dá para reconhecer de 10 a 30 sinais com acurácia aceitável numa webcam comum?
+   - **Spike de LLM:** revisão das frases esperadas por alguém fluente em Libras e uma rodada maior (as rodadas 2 e 3 já foram feitas).
+   - **Validação com pessoas surdas:** começar o contato (associações locais ou o curso de Letras-Libras).
+2. **Módulo `signs/`:** MediaPipe no navegador, landmarks por WebSocket e o classificador carregado com checksum. Depende do spike Libras → texto (1).
+3. **Módulo `translation/`** (glosa → frase), como proposto em `docs/ai-and-translation.md`. Depende do spike de LLM (1).
+4. **Tela de conversa com os dois lados, local.** Depende de 2 e 3.
+5. **`tts/` com o Piper** (opcional para o MVP). Depende de 3.
+6. **MFA**, antes de qualquer ação de administrador e antes do deploy. Sem dependência.
+7. **Videochamada:** `rooms/` (tokens do LiveKit), `agent/` (worker), webhooks com assinatura validada e o front com a chamada. Depende de 4 e 6.
+8. **`dataset/`, consentimento, fluxo de menores e armazenamento no R2** (se houver coleta), com a **retenção agendada** (`DATA_RETENTION_DAYS`). Depende de 1 (definir o dataset) e de 6.
+9. **Esqueci a senha (telas), termos e política de privacidade revisados juridicamente, licença do projeto.** A licença depende das respostas do LAViD (`docs/adr/004-avatar-vlibras-em-origem-isolada.md`). Item pequeno junto: acrescentar a lista de senhas do SecLists na tela `/creditos`.
+10. **Deploy** (VPS, nginx e Cloudflare), conforme a seção "Deploy e borda" do `docs/security.md`, com **semgrep e trivy no CI** e os **alertas** de picos de 401/403 e de gasto com LLM. Depende de 6, 7 e 9.
+
+As pendências de segurança (retenção, semgrep, trivy e alertas) também estão listadas em `docs/security.md`, em "Pendências conhecidas".
 
 ## Desenvolvimento com Claude Code
 
@@ -160,17 +195,4 @@ As regras de segurança ficam em `docs/security.md`, a fonte única, referenciad
 
 ## Referências acadêmicas
 
-Estes trabalhos servem de base para arquitetura, escolha de modelo e testes. Cite todos no README do projeto, com link e licença.
-
-| Trabalho | O que aproveitar |
-| --- | --- |
-| [Projeto Libras → texto e áudio (Uniube)](https://revistas.uniube.br/index.php/retii/article/download/1971/1755/7307) | Arquitetura completa: Flutter, MediaPipe, OpenCV, TensorFlow e TTS |
-| [LibrasCam (Unisanta)](https://periodicosunisanta.ojsbr.com/COB/article/download/3056/2931/9529) | Separação entre app e servidor remoto de inferência |
-| [TRALP (PUC-Rio)](https://www.maxwell.vrac.puc-rio.br/27393/27393.PDF) | Tradução bidirecional e silhueta na câmera para enquadrar quem sinaliza |
-| [Aprendizado de máquina para sinais em Libras (IFS Lagarto)](https://sol.sbc.org.br/index.php/erbase/article/download/39317/39089) | Comparação de RNN, Random Forest e XGBoost sobre landmarks do MediaPipe |
-| [Alfabeto manual com ML leve (SBC)](https://sol.sbc.org.br/index.php/wperformance/article/download/43171/42937/) | Modelo leve com MediaPipe e acurácia acima de 96% |
-| [Reconhecimento de sinais com DTW (PUC Minas)](https://sol.sbc.org.br/index.php/webmedia/article/download/30299/30105) | Sinais dinâmicos no MINDS-Libras; código em [libras-sign-recognition](https://github.com/IMScience-PPGINF-PucMinas/libras-sign-recognition) |
-| [Protótipo web com CNN (SBC/ENIAC)](https://sol.sbc.org.br/index.php/eniac/article/download/38855/38628) | Integração de modelo treinado com uma página web |
-| [Contexto e cenário de aplicação (Leonardo Maioli)](https://leonardomaioli.github.io/computer_vision_2025/etapa1-CA/contexto-cenario-aplicacao.pdf) | Desafios reais (iluminação, fundo, ângulo, velocidade) como checklist de testes |
-
-Antes de reaproveitar código ou dados, confira a licença de cada repositório e dataset.
+Os trabalhos que servem de base para arquitetura, escolha de modelo e testes estão em [CREDITS.md](../CREDITS.md), com link para cada um. Antes de reaproveitar código ou dados, confira a licença de cada repositório e dataset.
