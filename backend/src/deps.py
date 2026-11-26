@@ -23,6 +23,7 @@ from src.ml.registry import ModelRegistry
 from src.module.auth.model import User, UserRole, UserStatus
 from src.module.auth.security import (
     ACCESS_COOKIE,
+    MFA_COOKIE,
     REFRESH_COOKIE,
     client_ip,
     csrf_bound_to_session,
@@ -152,7 +153,7 @@ async def get_current_user(request: Request, settings: SettingsDep, kv: KeyValue
         raise unauthorized_error()
     if await is_session_denied(kv, claims.session_id):
         raise unauthorized_error()
-    return AuthContext(user_id=claims.user_id, session_id=claims.session_id, role=claims.role)
+    return AuthContext(user_id=claims.user_id, session_id=claims.session_id, role=claims.role, mfa=claims.mfa)
 
 
 CurrentUserDep = Annotated[AuthContext, Depends(get_current_user)]
@@ -186,6 +187,10 @@ def check_origin(request: Request, settings: SettingsDep) -> None:
         raise forbidden_error()
 
 
+def get_mfa_ticket(request: Request) -> str | None:
+    return read_cookie(request, MFA_COOKIE)
+
+
 def get_refresh_cookie(request: Request) -> str | None:
     return read_cookie(request, REFRESH_COOKIE)
 
@@ -202,15 +207,23 @@ def get_refresh_csrf(request: Request) -> str:
 CsrfDep = Annotated[None, Depends(check_csrf)]
 OriginDep = Annotated[None, Depends(check_origin)]
 RefreshCookieDep = Annotated[str | None, Depends(get_refresh_cookie)]
+MfaTicketDep = Annotated[str | None, Depends(get_mfa_ticket)]
 RefreshCsrfDep = Annotated[str, Depends(get_refresh_csrf)]
 
 
+MFA_NEEDED = "Ative a verificação em duas etapas e entre de novo para fazer isso"
+
+
 def require_role(*roles: UserRole):
+    """Rotas de ADMIN ou REVIEWER (sem USER na lista) exigem também uma sessão com segundo fator."""
     allowed = {role.value for role in roles}
+    privileged = UserRole.USER.value not in allowed
 
     def _check(ctx: CurrentUserDep) -> AuthContext:
         if ctx.role not in allowed:
             raise forbidden_error()
+        if privileged and not ctx.mfa:
+            raise forbidden_error(MFA_NEEDED)
         return ctx
 
     return Depends(_check)

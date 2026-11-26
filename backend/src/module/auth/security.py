@@ -4,6 +4,7 @@ Cookies (iguais em dev e produção; navegadores aceitam Secure em http://localh
 - __Host-sl_at   access JWT   HttpOnly; Secure; SameSite=Strict; Path=/
 - __Secure-sl_rt refresh      HttpOnly; Secure; SameSite=Strict; Path=/auth (só viaja para o auth)
 - __Host-sl_csrf CSRF         legível pelo JS; Secure; SameSite=Strict; Path=/
+- __Host-sl_mfa  tíquete MFA  HttpOnly; Secure; SameSite=Strict; Path=/ (só entre a senha e o código)
 
 CSRF: double submit ligado à sessão. Valor = "<nonce>.<HMAC(CSRF_SECRET_KEY, sid.nonce)>".
 Antes do login (cadastro, login, esqueci a senha...), a checagem é de Origin/Referer contra o CORS.
@@ -23,6 +24,9 @@ from src.core.kv import KeyValueStore
 ACCESS_COOKIE = "__Host-sl_at"
 REFRESH_COOKIE = "__Secure-sl_rt"
 CSRF_COOKIE = "__Host-sl_csrf"
+# Tíquete do segundo passo do login (MFA): opaco, de uso único, 5 minutos.
+MFA_COOKIE = "__Host-sl_mfa"
+MFA_TICKET_TTL_SECONDS = 300
 CSRF_HEADER = "X-CSRF-Token"
 REFRESH_COOKIE_PATH = "/auth"
 MAX_COOKIE_LENGTH = 2048
@@ -50,6 +54,16 @@ def clear_session_cookies(response: Response) -> None:
     response.delete_cookie(ACCESS_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
     response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, secure=True, httponly=True, samesite="strict")
     response.delete_cookie(CSRF_COOKIE, path="/", secure=True, httponly=False, samesite="strict")
+
+
+def set_mfa_cookie(response: Response, ticket: str) -> None:
+    response.set_cookie(
+        MFA_COOKIE, ticket, max_age=MFA_TICKET_TTL_SECONDS, path="/", secure=True, httponly=True, samesite="strict"
+    )
+
+
+def clear_mfa_cookie(response: Response) -> None:
+    response.delete_cookie(MFA_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
 
 
 def read_cookie(request: Request, name: str) -> str | None:
@@ -133,26 +147,38 @@ IP_LOCK = 15 * 60
 
 
 class LoginThrottle:
-    """Contadores por HMAC do e-mail e por IP. Vale também para e-mail inexistente (sem oráculo)."""
+    """Contadores por HMAC do e-mail e por IP. Vale também para e-mail inexistente (sem oráculo).
 
-    def __init__(self, kv: KeyValueStore) -> None:
+    `prefix` separa os contadores: "bf" para a senha, "bf-mfa" para o segundo fator (por usuário).
+    """
+
+    def __init__(self, kv: KeyValueStore, prefix: str = "bf") -> None:
         self.kv = kv
+        self.prefix = prefix
 
     async def retry_after(self, email_key: str, ip: str) -> int | None:
-        wait = max(await self.kv.ttl(f"bf:email:{email_key}:lock"), await self.kv.ttl(f"bf:ip:{ip}:lock"))
+        p = self.prefix
+        wait = max(await self.kv.ttl(f"{p}:email:{email_key}:lock"), await self.kv.ttl(f"{p}:ip:{ip}:lock"))
         return wait or None
 
     async def failure(self, email_key: str, ip: str) -> None:
-        failures = await self.kv.incr(f"bf:email:{email_key}:fails", EMAIL_FAILURES_TTL)
+        p = self.prefix
+        failures = await self.kv.incr(f"{p}:email:{email_key}:fails", EMAIL_FAILURES_TTL)
         if failures >= EMAIL_FREE_ATTEMPTS:
             lock = min(EMAIL_FIRST_LOCK * 2 ** (failures - EMAIL_FREE_ATTEMPTS), EMAIL_MAX_LOCK)
-            await self.kv.set(f"bf:email:{email_key}:lock", "1", lock)
-        ip_failures = await self.kv.incr(f"bf:ip:{ip}:fails", IP_WINDOW)
+            await self.kv.set(f"{p}:email:{email_key}:lock", "1", lock)
+        ip_failures = await self.kv.incr(f"{p}:ip:{ip}:fails", IP_WINDOW)
         if ip_failures >= IP_MAX_FAILURES:
-            await self.kv.set(f"bf:ip:{ip}:lock", "1", IP_LOCK)
+            await self.kv.set(f"{p}:ip:{ip}:lock", "1", IP_LOCK)
 
     async def success(self, email_key: str) -> None:
-        await self.kv.delete(f"bf:email:{email_key}:fails", f"bf:email:{email_key}:lock")
+        p = self.prefix
+        await self.kv.delete(f"{p}:email:{email_key}:fails", f"{p}:email:{email_key}:lock")
+
+
+def mfa_throttle(kv: KeyValueStore) -> LoginThrottle:
+    """Bloqueio progressivo do segundo fator, com contadores próprios (chave: `user-<id>`)."""
+    return LoginThrottle(kv, prefix="bf-mfa")
 
 
 # --- Denylist de sessões (revogação imediata do access token) ---------------------------------------

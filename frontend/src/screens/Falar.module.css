@@ -230,3 +230,9 @@
     grid-area: creditos;
   }
 }
+
+.acoes {
+  display: flex;
+  gap: var(--e-4);
+  align-items: center;
+}

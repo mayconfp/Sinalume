@@ -14,6 +14,7 @@ const USUARIO = {
   role: "USER",
   email: "pessoa@exemplo.com",
   email_verified: true,
+  mfa_enabled: false,
   created_at: "2026-11-18T10:00:00Z",
 };
 

@@ -4,7 +4,7 @@
  */
 import { ApiError } from "./client";
 
-export type Contexto = "entrar" | "cadastro" | "verificar" | "falar" | "geral";
+export type Contexto = "entrar" | "codigo" | "seguranca" | "cadastro" | "verificar" | "falar" | "geral";
 
 function minutos(segundos: number): string {
   if (segundos < 90) return `${segundos} s`;
@@ -25,13 +25,19 @@ export function mensagemDeErro(error: unknown, contexto: Contexto = "geral"): st
     case "indisponivel":
       return "O serviço está ocupado agora. Tente de novo em alguns segundos.";
     case "nao_autenticado":
-      return contexto === "entrar" ? "E-mail ou senha incorretos." : "Sua sessão terminou. Entre de novo.";
+      if (contexto === "entrar") return "E-mail ou senha incorretos.";
+      if (contexto === "codigo") {
+        return "Código não aceito. Confira o aplicativo e tente de novo. Se passaram 5 minutos, entre de novo com e-mail e senha.";
+      }
+      return "Sua sessão terminou. Entre de novo.";
     case "invalido":
       if (contexto === "cadastro") {
         return "Senha não aceita. Use 12 caracteres ou mais, que não seja uma senha comum nem igual ao e-mail.";
       }
       if (contexto === "verificar") return "Este link é inválido ou venceu. Peça um novo cadastro ou entre na sua conta.";
       if (contexto === "entrar") return "E-mail ou senha incorretos.";
+      if (contexto === "codigo") return "Digite os 6 números do aplicativo ou um código de recuperação.";
+      if (contexto === "seguranca") return "Senha ou código não aceitos. Confira e tente de novo.";
       return "Os dados enviados não foram aceitos. Confira e tente de novo.";
     case "proibido":
       return "Ação bloqueada por segurança. Recarregue a página e tente de novo.";

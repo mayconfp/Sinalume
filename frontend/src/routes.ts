@@ -12,6 +12,7 @@ export const ROTAS = {
   creditos: "/creditos",
   esqueciSenha: "/esqueci-a-senha",
   redefinirSenha: "/redefinir-senha",
+  seguranca: "/conta/seguranca",
 } as const;
 
 export type Rota = (typeof ROTAS)[keyof typeof ROTAS];

@@ -87,6 +87,8 @@ class Settings(BaseSettings):
     AUTH_REGISTER_RATE_LIMIT: str = Field(default="5/hour", max_length=64)
     AUTH_FORGOT_RATE_LIMIT: str = Field(default="3/hour", max_length=64)
     AUTH_REFRESH_RATE_LIMIT: str = Field(default="30/minute", max_length=64)
+    # Rotas do MFA (login em dois passos, cadastro, desativação), por IP e por usuário.
+    AUTH_MFA_RATE_LIMIT: str = Field(default="10/minute", max_length=64)
     # Cadastro e "esqueci a senha" respondem sempre depois deste tempo, exista ou não o e-mail
     # (anti-enumeração por tempo). Sem valor que desligue: o mínimo aceito é 100 ms.
     AUTH_MIN_RESPONSE_MS: int = Field(default=400, ge=100, le=2_000)
@@ -198,6 +200,7 @@ class Settings(BaseSettings):
         "AUTH_REGISTER_RATE_LIMIT",
         "AUTH_FORGOT_RATE_LIMIT",
         "AUTH_REFRESH_RATE_LIMIT",
+        "AUTH_MFA_RATE_LIMIT",
         "SPEECH_RATE_LIMIT",
         "GLOSS_RATE_LIMIT",
     )

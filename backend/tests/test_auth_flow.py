@@ -530,7 +530,7 @@ def _claims(**overrides):
     now = datetime.now(UTC)
     claims = {
         "iss": "sinalume-api", "aud": "sinalume-app", "sub": "00000000-0000-4000-8000-000000000001",
-        "sid": "00000000-0000-4000-8000-000000000002", "jti": "j", "role": "USER",
+        "sid": "00000000-0000-4000-8000-000000000002", "jti": "j", "role": "USER", "mfa": False,
         "iat": int(now.timestamp()), "exp": int((now + timedelta(minutes=5)).timestamp()),
     }
     claims.update(overrides)

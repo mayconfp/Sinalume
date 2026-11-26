@@ -154,7 +154,7 @@ Cada item diz do que depende. Itens sem dependência podem andar em paralelo.
 3. **Módulo `translation/`** (glosa → frase), como proposto em `docs/ai-and-translation.md`. Depende do spike de LLM (1).
 4. **Tela de conversa com os dois lados, local.** Depende de 2 e 3.
 5. **`tts/` com o Piper** (opcional para o MVP). Depende de 3.
-6. **MFA**, antes de qualquer ação de administrador e antes do deploy. Sem dependência.
+6. **MFA** (feito, Etapa 2 de [docs/machine-learning.md](../docs/machine-learning.md)): TOTP com códigos de recuperação, opcional para `USER` e obrigatório para `ADMIN` e `REVIEWER`. Ver `docs/architecture.md`.
 7. **Videochamada:** `rooms/` (tokens do LiveKit), `agent/` (worker), webhooks com assinatura validada e o front com a chamada. Depende de 4 e 6.
 8. **`dataset/`, consentimento, fluxo de menores e armazenamento no R2** (se houver coleta), com a **retenção agendada** (`DATA_RETENTION_DAYS`). Depende de 1 (definir o dataset) e de 6.
 9. **Esqueci a senha (telas), termos e política de privacidade revisados juridicamente, licença do projeto.** A licença depende das respostas do LAViD (`docs/adr/004-avatar-vlibras-em-origem-isolada.md`). Item pequeno junto: acrescentar a lista de senhas do SecLists na tela `/creditos`.

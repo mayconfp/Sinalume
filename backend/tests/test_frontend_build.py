@@ -229,7 +229,7 @@ FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
 def test_rotas_do_app_iguais_as_do_front():
     routes_ts = (FRONTEND_DIR / "src" / "routes.ts").read_text(encoding="utf-8")
-    front_routes = set(re.findall(r':\s*"(/[a-z-]*)"', routes_ts.split("export const ROTAS")[1].split("} as const")[0]))
+    front_routes = set(re.findall(r':\s*"(/[a-z/-]*)"', routes_ts.split("export const ROTAS")[1].split("} as const")[0]))
     assert front_routes == set(APP_ROUTES)
 
 

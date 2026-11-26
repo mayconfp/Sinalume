@@ -6,6 +6,7 @@ import { Cadastro } from "./screens/Cadastro";
 import { Creditos } from "./screens/Creditos";
 import { Entrar } from "./screens/Entrar";
 import { Falar } from "./screens/Falar";
+import { Seguranca } from "./screens/Seguranca";
 import { Termos } from "./screens/Termos";
 import { VerificarEmail } from "./screens/VerificarEmail";
 import { RotaProtegida } from "./sessao/RotaProtegida";
@@ -28,6 +29,14 @@ export function App() {
             element={
               <RotaProtegida>
                 <Falar />
+              </RotaProtegida>
+            }
+          />
+          <Route
+            path={ROTAS.seguranca}
+            element={
+              <RotaProtegida>
+                <Seguranca />
               </RotaProtegida>
             }
           />

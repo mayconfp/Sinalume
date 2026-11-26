@@ -17,6 +17,7 @@ class KeyValueUnavailableError(RuntimeError):
 
 class KeyValueStore(Protocol):
     async def get(self, key: str) -> str | None: ...
+    async def take(self, key: str) -> str | None: ...  # lê e apaga, atômico (GETDEL)
     async def set(self, key: str, value: str, ttl_seconds: int) -> None: ...
     async def incr(self, key: str, ttl_seconds: int) -> int: ...
     async def ttl(self, key: str) -> int: ...
@@ -40,6 +41,11 @@ class MemoryStore:
 
     async def get(self, key: str) -> str | None:
         item = self._alive(key)
+        return item[0] if item else None
+
+    async def take(self, key: str) -> str | None:
+        item = self._alive(key)
+        self._data.pop(PREFIX + key, None)
         return item[0] if item else None
 
     async def set(self, key: str, value: str, ttl_seconds: int) -> None:
@@ -85,6 +91,9 @@ class RedisStore:
 
     async def get(self, key: str) -> str | None:
         return await self._run(self._redis.get(PREFIX + key))
+
+    async def take(self, key: str) -> str | None:
+        return await self._run(self._redis.getdel(PREFIX + key))
 
     async def set(self, key: str, value: str, ttl_seconds: int) -> None:
         await self._run(self._redis.set(PREFIX + key, value, ex=max(1, ttl_seconds)))

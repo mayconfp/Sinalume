@@ -30,8 +30,14 @@ from tests.conftest import (
 
 pytestmark = requires_db
 
-RLS_TABLES = ["users", "auth_sessions", "auth_one_time_tokens", "audit_events"]
-DEFINER_FUNCTIONS = ["auth_lookup_by_email", "auth_rotate_refresh", "auth_consume_token", "auth_record_event"]
+RLS_TABLES = ["users", "auth_sessions", "auth_one_time_tokens", "audit_events", "auth_mfa", "auth_mfa_recovery_codes"]
+DEFINER_FUNCTIONS = [
+    "auth_lookup_by_email",
+    "auth_rotate_refresh",
+    "auth_consume_token",
+    "auth_record_event",
+    "auth_consume_recovery_code",
+]
 ROTATE = text(
     "SELECT outcome, user_id, session_id, family_id, role FROM public.auth_rotate_refresh(:old, :new, :expires_at)"
 )
@@ -179,6 +185,10 @@ async def test_contexto_nao_vaza_para_a_proxima_transacao(app_engine, owner_engi
         "SELECT email_hmac FROM users",
         "SELECT token_hmac FROM auth_sessions",
         "SELECT token_hmac FROM auth_one_time_tokens",
+        "SELECT code_hmac FROM auth_mfa_recovery_codes",
+        "UPDATE auth_mfa_recovery_codes SET used_at = now()",
+        "UPDATE auth_mfa SET user_id = gen_random_uuid()",
+        "UPDATE auth_sessions SET mfa_at = now()",
         "SET ROLE sinalume_owner",
         "ALTER TABLE users DISABLE ROW LEVEL SECURITY",
     ],

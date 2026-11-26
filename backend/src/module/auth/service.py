@@ -13,13 +13,15 @@ E-mails: o service só monta as mensagens (`pending_emails`); o router as envia 
 do commit. Assim o tempo de resposta não depende do SMTP (anti-enumeração no cadastro e no reset).
 """
 
+import json
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from limits import parse
-from sqlalchemy import delete, insert, select, text, update
+from sqlalchemy import delete, func, insert, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +30,7 @@ from src.core.kv import KeyValueStore
 from src.core.rate_limit import RateLimiter
 from src.db.session import DatabaseSessionManager, set_user_context
 from src.errors.router import (
+    conflict_error,
     forbidden_error,
     not_found_error,
     service_unavailable_error,
@@ -37,7 +40,9 @@ from src.errors.router import (
 )
 from src.module.auth.model import (
     AuditEvent,
+    AuthMfa,
     AuthSession,
+    MfaRecoveryCode,
     OneTimeToken,
     RevokeReason,
     TokenPurpose,
@@ -48,15 +53,24 @@ from src.module.auth.schemas import (
     ChangePasswordIn,
     DeleteAccountIn,
     LoginIn,
+    MfaDisableIn,
+    MfaEnableIn,
+    MfaLoginIn,
+    MfaRecoveryCodesIn,
+    MfaSetupIn,
+    MfaSetupOut,
+    MfaStatusOut,
     RegisterIn,
     ResetPasswordIn,
     SessionOut,
     UserOut,
 )
 from src.module.auth.security import (
+    MFA_TICKET_TTL_SECONDS,
     LoginThrottle,
     csrf_bound_to_session,
     deny_sessions,
+    mfa_throttle,
     new_csrf_token,
     safe_next,
 )
@@ -64,7 +78,9 @@ from src.util.crypto import Crypto, new_token
 from src.util.email import OutgoingEmail
 from src.util.jwt_utils import encode_access_token
 from src.util.passwords import hash_password_async, password_policy_problem, verify_password_async
+from src.util.qr import qr_matrix
 from src.util.timing import min_duration
+from src.util.totp import matching_step, new_recovery_codes, new_secret, normalize_recovery_code, provisioning_uri
 
 logger = logging.getLogger("src.auth")
 
@@ -73,16 +89,24 @@ REGISTER_ACCEPTED = "Enviamos um e-mail para concluir o cadastro"
 FORGOT_ACCEPTED = "Se o e-mail estiver cadastrado, enviaremos as instruções"
 INVALID_LINK = "Link inválido ou expirado"
 WRONG_PASSWORD = "Senha atual incorreta"
+MFA_REQUIRED = "Informe o código do aplicativo autenticador"
+MFA_TICKET_INVALID = "O login expirou. Entre de novo com e-mail e senha"
+INVALID_MFA_CODE = "Código inválido"
+MFA_ALREADY_ON = "A verificação em duas etapas já está ativa"
+MFA_NOT_STARTED = "Comece a ativação de novo"
+MFA_NOT_ON = "A verificação em duas etapas não está ativa"
+MFA_TICKET_MAX_ATTEMPTS = 5
 
 VERIFY_TOKEN_TTL = timedelta(hours=24)
 RESET_TOKEN_TTL = timedelta(minutes=15)
 
 LOOKUP_BY_EMAIL = text("SELECT user_id, password_hash, status FROM public.auth_lookup_by_email(:email_hmac)")
 ROTATE_REFRESH = text(
-    "SELECT outcome, user_id, session_id, family_id, role"
+    "SELECT outcome, user_id, session_id, family_id, role, mfa"
     " FROM public.auth_rotate_refresh(:token_hmac, :new_token_hmac, :new_expires_at)"
 )
 CONSUME_TOKEN = text("SELECT public.auth_consume_token(:token_hmac, :purpose)")
+CONSUME_RECOVERY_CODE = text("SELECT public.auth_consume_recovery_code(:code_hmac)")
 RECORD_EVENT = text("SELECT public.auth_record_event(:user_id, :action, :request_id, :ip_hmac)")
 
 
@@ -95,6 +119,7 @@ class AuthContext:
     user_id: uuid.UUID
     session_id: uuid.UUID  # família do refresh (sid do JWT)
     role: str
+    mfa: bool = False  # a sessão passou pelo segundo fator
 
 
 @dataclass(frozen=True)
@@ -103,6 +128,20 @@ class IssuedSession:
     refresh_token: str
     csrf_token: str
     next: str = "/"
+
+
+@dataclass(frozen=True)
+class MfaChallenge:
+    """Senha certa e MFA ativo: em vez da sessão, um tíquete para o segundo passo."""
+
+    ticket: str
+    next: str
+
+
+@dataclass(frozen=True)
+class MfaEnabled:
+    issued: IssuedSession
+    recovery_codes: list[str]
 
 
 @dataclass
@@ -164,7 +203,9 @@ class AuthService:
         # Token no fragmento: não vai para logs de servidor nem para o Referer.
         return f"{self.settings.APP_PUBLIC_URL}{path}#token={token}"
 
-    def _issue(self, user_id: uuid.UUID, family_id: uuid.UUID, role: str, refresh_token: str) -> IssuedSession:
+    def _issue(
+        self, user_id: uuid.UUID, family_id: uuid.UUID, role: str, refresh_token: str, mfa: bool = False
+    ) -> IssuedSession:
         access = encode_access_token(
             secret=self.settings.JWT_SECRET_KEY.get_secret_value(),
             issuer=self.settings.JWT_ISSUER,
@@ -173,12 +214,13 @@ class AuthService:
             user_id=user_id,
             session_id=family_id,
             role=role,
+            mfa=mfa,
         )
         csrf = new_csrf_token(self.settings.CSRF_SECRET_KEY.get_secret_value(), family_id)
         return IssuedSession(access_token=access, refresh_token=refresh_token, csrf_token=csrf)
 
     async def _insert_session(
-        self, session: AsyncSession, user_id: uuid.UUID, family_id: uuid.UUID, refresh_token: str
+        self, session: AsyncSession, user_id: uuid.UUID, family_id: uuid.UUID, refresh_token: str, mfa: bool = False
     ) -> None:
         now = utcnow()
         await session.execute(
@@ -188,6 +230,7 @@ class AuthService:
                 token_hmac=self.crypto.token_hmac(refresh_token),
                 expires_at=now + self.refresh_ttl,
                 last_used_at=now,
+                mfa_at=now if mfa else None,
             )
         )
 
@@ -349,7 +392,7 @@ class AuthService:
 
     # --- login, refresh e logout ------------------------------------------------------------------
 
-    async def login(self, data: LoginIn) -> IssuedSession:
+    async def login(self, data: LoginIn) -> IssuedSession | MfaChallenge:
         await self._route_limit(self.settings.AUTH_LOGIN_RATE_LIMIT, [f"auth-login:ip:{self.info.ip}"])
         email_hmac = self.crypto.email_hmac(data.email)
         email_key = self.crypto.key_id(email_hmac)
@@ -378,9 +421,16 @@ class AuthService:
                 raise unauthorized_error(INVALID_LOGIN)
             if new_hash:
                 user.password_hash = new_hash  # rehash: parâmetros do Argon2 mudaram
-            await self._insert_session(session, user_id, family_id, refresh_token)
-            await self._audit(session, user_id, "login")
+            mfa = await self._get_mfa(session, user_id)
+            mfa_on = mfa is not None and mfa.enabled_at is not None
+            if mfa_on:
+                await self._audit(session, user_id, "login_mfa_required")
+            else:
+                await self._insert_session(session, user_id, family_id, refresh_token)
+                await self._audit(session, user_id, "login")
             role = user.role.value
+        if mfa_on:
+            return await self._new_mfa_ticket(user_id, safe_next(data.next))
         issued = self._issue(user_id, family_id, role, refresh_token)
         return IssuedSession(
             access_token=issued.access_token,
@@ -422,7 +472,7 @@ class AuthService:
             logger.warning("Reuso de refresh token detectado: família revogada")
         if outcome != "ok":
             raise unauthorized_error()
-        return self._issue(row.user_id, row.family_id, row.role, new_refresh)
+        return self._issue(row.user_id, row.family_id, row.role, new_refresh, mfa=bool(row.mfa))
 
     async def logout(self, ctx: AuthContext) -> None:
         async with self.db.user_session(ctx.user_id) as session:
@@ -484,12 +534,15 @@ class AuthService:
 
     # --- conta ------------------------------------------------------------------------------------
 
-    def me(self, user: User) -> UserOut:
+    async def me(self, user: User) -> UserOut:
+        async with self.db.user_session(user.id) as session:
+            mfa = await self._get_mfa(session, user.id)
         return UserOut(
             id=user.id,
             role=user.role,
             email=self.crypto.decrypt(user.email_encrypted),
             email_verified=user.email_verified_at is not None,
+            mfa_enabled=mfa is not None and mfa.enabled_at is not None,
             created_at=user.created_at,
         )
 
@@ -611,6 +664,279 @@ class AuthService:
         await deny_sessions(self.kv, families, self.deny_ttl)
         self.pending_emails.append(self._password_changed_email(email))
 
+    # --- MFA (TOTP), ver docs/architecture.md ---------------------------------------------------------
+
+    @staticmethod
+    async def _get_mfa(session: AsyncSession, user_id: uuid.UUID) -> AuthMfa | None:
+        return (await session.execute(select(AuthMfa).where(AuthMfa.user_id == user_id))).scalar_one_or_none()
+
+    async def _mfa_route_limit(self, user_id: uuid.UUID) -> None:
+        await self._route_limit(
+            self.settings.AUTH_MFA_RATE_LIMIT, [f"auth-mfa:ip:{self.info.ip}", f"auth-mfa:user:{user_id.hex}"]
+        )
+
+    async def _mfa_locked(self, user_id: uuid.UUID) -> None:
+        wait = await mfa_throttle(self.kv).retry_after(f"user-{user_id.hex}", self.info.ip)
+        if wait:
+            raise too_many_requests_error(retry_after=wait)
+
+    async def _mfa_failed(self, user_id: uuid.UUID) -> None:
+        await mfa_throttle(self.kv).failure(f"user-{user_id.hex}", self.info.ip)
+        async with self.db.user_session(user_id) as session:
+            await self._audit(session, user_id, "mfa_failed")
+
+    async def _mfa_succeeded(self, user_id: uuid.UUID) -> None:
+        await mfa_throttle(self.kv).success(f"user-{user_id.hex}")
+
+    async def _accept_totp(self, session: AsyncSession, mfa: AuthMfa, code: str) -> bool:
+        """Confere o código (±1 passo) e grava o passo dele. Anti-replay na janela inteira: só passa
+        um passo maior que o último aceito, numa troca atômica (de dois envios simultâneos, só um)."""
+        step = matching_step(self.crypto.decrypt(mfa.secret_encrypted), code)
+        if step is None:
+            return False
+        result = await session.execute(
+            update(AuthMfa)
+            .where(AuthMfa.id == mfa.id, or_(AuthMfa.last_step.is_(None), AuthMfa.last_step < step))
+            .values(last_step=step, updated_at=utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount == 1
+
+    async def _second_factor(
+        self, session: AsyncSession, user_id: uuid.UUID, code: str | None, recovery_code: str | None
+    ) -> bool:
+        """Código do app ou de recuperação (uso único). Só vale com o MFA ativo."""
+        mfa = await self._get_mfa(session, user_id)
+        if mfa is None or mfa.enabled_at is None:
+            return False
+        if code is not None:
+            return await self._accept_totp(session, mfa, code)
+        if recovery_code is None:
+            return False
+        code_hmac = self.crypto.recovery_code_hmac(user_id, normalize_recovery_code(recovery_code))
+        used = bool((await session.execute(CONSUME_RECOVERY_CODE, {"code_hmac": code_hmac})).scalar_one())
+        if used:
+            await self._audit(session, user_id, "mfa_recovery_used")
+        return used
+
+    async def _replace_recovery_codes(self, session: AsyncSession, user_id: uuid.UUID) -> list[str]:
+        codes = new_recovery_codes()
+        await session.execute(
+            delete(MfaRecoveryCode)
+            .where(MfaRecoveryCode.user_id == user_id)
+            .execution_options(synchronize_session=False)
+        )
+        for code in codes:
+            await session.execute(
+                insert(MfaRecoveryCode).values(
+                    user_id=user_id,
+                    code_hmac=self.crypto.recovery_code_hmac(user_id, normalize_recovery_code(code)),
+                )
+            )
+        return codes
+
+    def _ticket_key(self, ticket: str) -> str:
+        return f"mfa:ticket:{self.crypto.key_id(self.crypto.mfa_ticket_hmac(ticket))}"
+
+    async def _new_mfa_ticket(self, user_id: uuid.UUID, next_path: str) -> MfaChallenge:
+        """Tíquete opaco no cookie; no Redis, só o HMAC dele, com o usuário, o `next` e as falhas."""
+        ticket = new_token()
+        value = {"u": str(user_id), "n": next_path, "f": 0, "exp": time.time() + MFA_TICKET_TTL_SECONDS}
+        await self.kv.set(self._ticket_key(ticket), json.dumps(value), MFA_TICKET_TTL_SECONDS)
+        return MfaChallenge(ticket=ticket, next=next_path)
+
+    async def _take_ticket(self, ticket: str | None) -> tuple[str, dict, uuid.UUID]:
+        """Retira o tíquete do Redis de forma atômica (GETDEL): um envio simultâneo não o encontra."""
+        if not ticket or len(ticket) > 128:
+            raise unauthorized_error(MFA_TICKET_INVALID)
+        key = self._ticket_key(ticket)
+        raw = await self.kv.take(key)
+        try:
+            stored = json.loads(raw) if raw else None
+            user_id = uuid.UUID(str(stored["u"]))
+            expired = float(stored["exp"]) <= time.time()
+        except (ValueError, KeyError, TypeError):
+            raise unauthorized_error(MFA_TICKET_INVALID) from None
+        if expired:
+            raise unauthorized_error(MFA_TICKET_INVALID)
+        return key, stored, user_id
+
+    async def _return_ticket(self, key: str, stored: dict, *, failed: bool) -> None:
+        """Devolve o tíquete com o prazo que sobrava. Na quinta falha ele não volta."""
+        failures = int(stored.get("f", 0)) + (1 if failed else 0)
+        remaining = int(float(stored["exp"]) - time.time())
+        if failures >= MFA_TICKET_MAX_ATTEMPTS or remaining <= 0:
+            return
+        await self.kv.set(key, json.dumps({**stored, "f": failures}), remaining)
+
+    async def login_mfa(self, ticket: str | None, data: MfaLoginIn) -> IssuedSession:
+        await self._route_limit(self.settings.AUTH_MFA_RATE_LIMIT, [f"auth-mfa:ip:{self.info.ip}"])
+        key, stored, user_id = await self._take_ticket(ticket)
+        try:
+            await self._route_limit(self.settings.AUTH_MFA_RATE_LIMIT, [f"auth-mfa:user:{user_id.hex}"])
+            await self._mfa_locked(user_id)
+        except Exception:
+            await self._return_ticket(key, stored, failed=False)
+            raise
+        async with self.db.user_session(user_id) as session:
+            ok = await self._second_factor(session, user_id, data.code, data.recovery_code)
+        if not ok:
+            await self._mfa_failed(user_id)
+            await self._return_ticket(key, stored, failed=True)
+            raise unauthorized_error(INVALID_MFA_CODE)
+
+        await self._mfa_succeeded(user_id)
+        family_id = uuid.uuid4()
+        refresh_token = new_token()
+        async with self.db.user_session(user_id) as session:
+            user = await session.get(User, user_id)
+            if user is None or user.deleted_at is not None or user.status != UserStatus.ACTIVE:
+                raise unauthorized_error(MFA_TICKET_INVALID)
+            await self._insert_session(session, user_id, family_id, refresh_token, mfa=True)
+            await self._audit(session, user_id, "login")
+            role = user.role.value
+        issued = self._issue(user_id, family_id, role, refresh_token, mfa=True)
+        return IssuedSession(
+            access_token=issued.access_token,
+            refresh_token=issued.refresh_token,
+            csrf_token=issued.csrf_token,
+            next=safe_next(stored.get("n")),
+        )
+
+    async def mfa_status(self, ctx: AuthContext) -> MfaStatusOut:
+        async with self.db.user_session(ctx.user_id) as session:
+            mfa = await self._get_mfa(session, ctx.user_id)
+            left = (
+                await session.execute(
+                    select(func.count(MfaRecoveryCode.id)).where(
+                        MfaRecoveryCode.user_id == ctx.user_id, MfaRecoveryCode.used_at.is_(None)
+                    )
+                )
+            ).scalar_one()
+        enabled = mfa is not None and mfa.enabled_at is not None
+        return MfaStatusOut(
+            enabled=enabled, pending=mfa is not None and not enabled, recovery_codes_left=left if enabled else 0
+        )
+
+    async def mfa_setup(self, ctx: AuthContext, user: User, data: MfaSetupIn) -> MfaSetupOut:
+        """Gera o segredo e o guarda cifrado (MultiFernet), ainda inativo (`enabled_at` nulo).
+        Um setup repetido antes da ativação troca o segredo pendente."""
+        await self._mfa_route_limit(ctx.user_id)
+        await self._check_current_password(user, data.password)
+        secret = new_secret()
+        encrypted = self.crypto.encrypt(secret)
+        async with self.db.user_session(ctx.user_id) as session:
+            mfa = await self._get_mfa(session, ctx.user_id)
+            if mfa is not None and mfa.enabled_at is not None:
+                raise conflict_error(MFA_ALREADY_ON)
+            if mfa is None:
+                await session.execute(insert(AuthMfa).values(user_id=ctx.user_id, secret_encrypted=encrypted))
+            else:
+                await session.execute(
+                    update(AuthMfa)
+                    .where(AuthMfa.id == mfa.id)
+                    .values(secret_encrypted=encrypted, last_step=None, updated_at=utcnow())
+                    .execution_options(synchronize_session=False)
+                )
+            await self._audit(session, ctx.user_id, "mfa_setup_started")
+        uri = provisioning_uri(secret, self.crypto.decrypt(user.email_encrypted))
+        return MfaSetupOut(secret=secret, otpauth_uri=uri, qr=qr_matrix(uri))
+
+    async def mfa_enable(self, ctx: AuthContext, user: User, data: MfaEnableIn) -> MfaEnabled:
+        """Ativa só com um código válido do app. Todas as sessões caem; este aparelho recebe uma nova,
+        já marcada com o segundo fator."""
+        await self._mfa_route_limit(ctx.user_id)
+        await self._mfa_locked(ctx.user_id)
+        family_id = uuid.uuid4()
+        refresh_token = new_token()
+        codes: list[str] = []
+        families: list[uuid.UUID] = []
+        async with self.db.user_session(ctx.user_id) as session:
+            mfa = await self._get_mfa(session, ctx.user_id)
+            if mfa is None:
+                raise validation_error(MFA_NOT_STARTED)
+            if mfa.enabled_at is not None:
+                raise conflict_error(MFA_ALREADY_ON)
+            accepted = await self._accept_totp(session, mfa, data.code)
+            if accepted:
+                now = utcnow()
+                await session.execute(
+                    update(AuthMfa)
+                    .where(AuthMfa.id == mfa.id)
+                    .values(enabled_at=now, updated_at=now)
+                    .execution_options(synchronize_session=False)
+                )
+                codes = await self._replace_recovery_codes(session, ctx.user_id)
+                families = await self._revoke_all(session, ctx.user_id, RevokeReason.MFA_CHANGED)
+                await self._insert_session(session, ctx.user_id, family_id, refresh_token, mfa=True)
+                await self._audit(session, ctx.user_id, "mfa_enabled")
+        if not accepted:
+            await self._mfa_failed(ctx.user_id)
+            raise validation_error(INVALID_MFA_CODE)
+        await self._mfa_succeeded(ctx.user_id)
+        await deny_sessions(self.kv, list({*families, ctx.session_id}), self.deny_ttl)
+        self.pending_emails.append(self._mfa_email(user, "enabled"))
+        issued = self._issue(ctx.user_id, family_id, user.role.value, refresh_token, mfa=True)
+        return MfaEnabled(issued=issued, recovery_codes=codes)
+
+    async def _mfa_on_and_factor(
+        self, session: AsyncSession, user_id: uuid.UUID, code: str | None, recovery_code: str | None
+    ) -> bool:
+        mfa = await self._get_mfa(session, user_id)
+        if mfa is None or mfa.enabled_at is None:
+            raise validation_error(MFA_NOT_ON)
+        return await self._second_factor(session, user_id, code, recovery_code)
+
+    async def mfa_disable(self, ctx: AuthContext, user: User, data: MfaDisableIn) -> IssuedSession:
+        """Exige a senha e um código (do app ou de recuperação) na mesma requisição."""
+        await self._mfa_route_limit(ctx.user_id)
+        await self._check_current_password(user, data.password)
+        await self._mfa_locked(ctx.user_id)
+        family_id = uuid.uuid4()
+        refresh_token = new_token()
+        families: list[uuid.UUID] = []
+        async with self.db.user_session(ctx.user_id) as session:
+            ok = await self._mfa_on_and_factor(session, ctx.user_id, data.code, data.recovery_code)
+            if ok:
+                await session.execute(
+                    delete(MfaRecoveryCode)
+                    .where(MfaRecoveryCode.user_id == ctx.user_id)
+                    .execution_options(synchronize_session=False)
+                )
+                await session.execute(
+                    delete(AuthMfa).where(AuthMfa.user_id == ctx.user_id).execution_options(synchronize_session=False)
+                )
+                families = await self._revoke_all(session, ctx.user_id, RevokeReason.MFA_CHANGED)
+                await self._insert_session(session, ctx.user_id, family_id, refresh_token)
+                await self._audit(session, ctx.user_id, "mfa_disabled")
+        if not ok:
+            await self._mfa_failed(ctx.user_id)
+            raise validation_error(INVALID_MFA_CODE)
+        await self._mfa_succeeded(ctx.user_id)
+        await deny_sessions(self.kv, list({*families, ctx.session_id}), self.deny_ttl)
+        self.pending_emails.append(self._mfa_email(user, "disabled"))
+        return self._issue(ctx.user_id, family_id, user.role.value, refresh_token)
+
+    async def mfa_regenerate_codes(self, ctx: AuthContext, user: User, data: MfaRecoveryCodesIn) -> list[str]:
+        """Exige a senha e um código (do app ou de recuperação). Os códigos antigos deixam de valer."""
+        await self._mfa_route_limit(ctx.user_id)
+        await self._check_current_password(user, data.password)
+        await self._mfa_locked(ctx.user_id)
+        codes: list[str] = []
+        async with self.db.user_session(ctx.user_id) as session:
+            ok = await self._mfa_on_and_factor(session, ctx.user_id, data.code, data.recovery_code)
+            if ok:
+                codes = await self._replace_recovery_codes(session, ctx.user_id)
+                await self._audit(session, ctx.user_id, "mfa_recovery_regenerated")
+        if not ok:
+            await self._mfa_failed(ctx.user_id)
+            raise validation_error(INVALID_MFA_CODE)
+        await self._mfa_succeeded(ctx.user_id)
+        return codes
+
+    def _mfa_email(self, user: User, change: str) -> OutgoingEmail:
+        return mfa_changed_email(self.crypto.decrypt(user.email_encrypted), change, self.settings.APP_PUBLIC_URL)
+
     def _password_changed_email(self, email: str) -> OutgoingEmail:
         return OutgoingEmail(
             to=email,
@@ -636,3 +962,37 @@ async def purge_deleted_accounts(owner_session: AsyncSession, grace_days: int) -
         .execution_options(synchronize_session=False)
     )
     return result.rowcount or 0
+
+
+MFA_EMAILS = {
+    "enabled": (
+        "mfa_enabled",
+        "Verificação em duas etapas ativada no Sinalume",
+        "A verificação em duas etapas foi ativada na sua conta, e as outras sessões foram encerradas.",
+    ),
+    "disabled": (
+        "mfa_disabled",
+        "Verificação em duas etapas desativada no Sinalume",
+        "A verificação em duas etapas foi desativada na sua conta, e as outras sessões foram encerradas.",
+    ),
+    "reset": (
+        "mfa_reset",
+        "Verificação em duas etapas removida no Sinalume",
+        "A equipe do Sinalume removeu a verificação em duas etapas da sua conta, e todas as sessões foram"
+        " encerradas.",
+    ),
+}
+
+
+def mfa_changed_email(email: str, change: str, public_url: str) -> OutgoingEmail:
+    """Aviso de mudança no MFA. Nunca leva o código, o segredo nem os códigos de recuperação."""
+    kind, subject, first_line = MFA_EMAILS[change]
+    return OutgoingEmail(
+        to=email,
+        kind=kind,
+        subject=subject,
+        body=(
+            f"{first_line}\n"
+            f"Se não foi você, redefina a senha agora em {public_url}/esqueci-a-senha e fale com a gente."
+        ),
+    )

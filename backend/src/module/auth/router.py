@@ -13,6 +13,7 @@ from src.deps import (
     CurrentUserDep,
     EmailSenderDep,
     LoggedUserDep,
+    MfaTicketDep,
     OriginDep,
     RefreshCookieDep,
     RefreshCsrfDep,
@@ -25,14 +26,22 @@ from src.module.auth.schemas import (
     LoginIn,
     LoginOut,
     MessageOut,
+    MfaDisableIn,
+    MfaEnableIn,
+    MfaLoginIn,
+    MfaRecoveryCodesIn,
+    MfaRecoveryCodesOut,
+    MfaSetupIn,
+    MfaSetupOut,
+    MfaStatusOut,
     RegisterIn,
     ResetPasswordIn,
     SessionOut,
     UserOut,
     VerifyEmailIn,
 )
-from src.module.auth.security import clear_session_cookies, set_session_cookies
-from src.module.auth.service import AuthService, IssuedSession
+from src.module.auth.security import clear_mfa_cookie, clear_session_cookies, set_mfa_cookie, set_session_cookies
+from src.module.auth.service import MFA_REQUIRED, AuthService, IssuedSession, MfaChallenge
 from src.util.email import EmailSender, send_safely
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -73,7 +82,25 @@ async def verify_email(data: VerifyEmailIn, _: OriginDep, service: AuthServiceDe
 async def login(
     data: LoginIn, _: OriginDep, service: AuthServiceDep, settings: SettingsDep, response: Response
 ) -> LoginOut:
-    issued = await service.login(data)
+    result = await service.login(data)
+    if isinstance(result, MfaChallenge):
+        set_mfa_cookie(response, result.ticket)
+        return LoginOut(detail=MFA_REQUIRED, next=result.next, mfa_required=True)
+    _set_cookies(response, result, settings)
+    return LoginOut(detail="Login realizado", next=result.next)
+
+
+@router.post("/login/mfa", response_model=LoginOut)
+async def login_mfa(
+    data: MfaLoginIn,
+    _: OriginDep,
+    ticket: MfaTicketDep,
+    service: AuthServiceDep,
+    settings: SettingsDep,
+    response: Response,
+) -> LoginOut:
+    issued = await service.login_mfa(ticket, data)
+    clear_mfa_cookie(response)
     _set_cookies(response, issued, settings)
     return LoginOut(detail="Login realizado", next=issued.next)
 
@@ -143,7 +170,61 @@ async def change_password(
 
 @router.get("/me", response_model=UserOut)
 async def me(logged: LoggedUserDep, service: AuthServiceDep) -> UserOut:
-    return service.me(logged.user)
+    return await service.me(logged.user)
+
+
+@router.get("/mfa", response_model=MfaStatusOut)
+async def mfa_status(logged: LoggedUserDep, service: AuthServiceDep) -> MfaStatusOut:
+    return await service.mfa_status(logged.ctx)
+
+
+@router.post("/mfa/setup", response_model=MfaSetupOut)
+async def mfa_setup(data: MfaSetupIn, logged: LoggedUserDep, _: CsrfDep, service: AuthServiceDep) -> MfaSetupOut:
+    return await service.mfa_setup(logged.ctx, logged.user, data)
+
+
+@router.post("/mfa/enable", response_model=MfaRecoveryCodesOut)
+async def mfa_enable(
+    data: MfaEnableIn,
+    logged: LoggedUserDep,
+    _: CsrfDep,
+    service: AuthServiceDep,
+    sender: EmailSenderDep,
+    settings: SettingsDep,
+    background: BackgroundTasks,
+    response: Response,
+) -> MfaRecoveryCodesOut:
+    enabled = await service.mfa_enable(logged.ctx, logged.user, data)
+    _set_cookies(response, enabled.issued, settings)
+    _schedule_emails(background, service, sender)
+    return MfaRecoveryCodesOut(
+        detail="Verificação em duas etapas ativada", recovery_codes=enabled.recovery_codes
+    )
+
+
+@router.post("/mfa/disable", response_model=MessageOut)
+async def mfa_disable(
+    data: MfaDisableIn,
+    logged: LoggedUserDep,
+    _: CsrfDep,
+    service: AuthServiceDep,
+    sender: EmailSenderDep,
+    settings: SettingsDep,
+    background: BackgroundTasks,
+    response: Response,
+) -> MessageOut:
+    issued = await service.mfa_disable(logged.ctx, logged.user, data)
+    _set_cookies(response, issued, settings)
+    _schedule_emails(background, service, sender)
+    return MessageOut(detail="Verificação em duas etapas desativada")
+
+
+@router.post("/mfa/recovery-codes", response_model=MfaRecoveryCodesOut)
+async def mfa_recovery_codes(
+    data: MfaRecoveryCodesIn, logged: LoggedUserDep, _: CsrfDep, service: AuthServiceDep
+) -> MfaRecoveryCodesOut:
+    codes = await service.mfa_regenerate_codes(logged.ctx, logged.user, data)
+    return MfaRecoveryCodesOut(detail="Códigos novos gerados; os antigos deixaram de valer", recovery_codes=codes)
 
 
 @router.get("/sessions", response_model=list[SessionOut])

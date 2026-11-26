@@ -1,7 +1,8 @@
 """JWT de acesso (PyJWT, HS256 fixo na decodificação).
 
 Claims: iss, aud, sub (UUID do usuário), sid (família da sessão, estável entre rotações do refresh,
-para a denylist cobrir também os access tokens emitidos antes da última rotação), jti, role, iat, exp.
+para a denylist cobrir também os access tokens emitidos antes da última rotação), jti, role, mfa
+(a sessão passou pelo segundo fator), iat, exp.
 Sem e-mail nem outro dado pessoal.
 """
 
@@ -12,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 
 ALGORITHM = "HS256"
-REQUIRED_CLAIMS = ["exp", "iat", "iss", "aud", "sub", "sid", "jti", "role"]
+REQUIRED_CLAIMS = ["exp", "iat", "iss", "aud", "sub", "sid", "jti", "role", "mfa"]
 
 
 class InvalidAccessToken(Exception):
@@ -24,11 +25,20 @@ class AccessClaims:
     user_id: uuid.UUID
     session_id: uuid.UUID
     role: str
+    mfa: bool
     expires_at: datetime
 
 
 def encode_access_token(
-    *, secret: str, issuer: str, audience: str, ttl: timedelta, user_id: uuid.UUID, session_id: uuid.UUID, role: str
+    *,
+    secret: str,
+    issuer: str,
+    audience: str,
+    ttl: timedelta,
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    role: str,
+    mfa: bool = False,
 ) -> str:
     now = datetime.now(UTC)
     payload = {
@@ -38,10 +48,17 @@ def encode_access_token(
         "sid": str(session_id),
         "jti": uuid.uuid4().hex,
         "role": role,
+        "mfa": bool(mfa),
         "iat": int(now.timestamp()),
         "exp": int((now + ttl).timestamp()),
     }
     return jwt.encode(payload, secret, algorithm=ALGORITHM)
+
+
+def _strict_bool(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError("mfa inválido")
+    return value
 
 
 def decode_access_token(token: str, *, secret: str, issuer: str, audience: str) -> AccessClaims:
@@ -60,6 +77,7 @@ def decode_access_token(token: str, *, secret: str, issuer: str, audience: str) 
             user_id=uuid.UUID(str(payload["sub"])),
             session_id=uuid.UUID(str(payload["sid"])),
             role=str(payload["role"]),
+            mfa=_strict_bool(payload["mfa"]),
             expires_at=datetime.fromtimestamp(int(payload["exp"]), UTC),
         )
     except (jwt.PyJWTError, ValueError, TypeError, KeyError):

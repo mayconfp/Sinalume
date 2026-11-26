@@ -16,6 +16,7 @@ Sinalume ainda não foi definida (ver a seção "Licença" do [README](README.md
 | [Whisper](https://github.com/openai/whisper), OpenAI, convertido em [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) | Modelo de transcrição | MIT | revisão `536b0662` |
 | [spaCy](https://spacy.io/) e [pt_core_news_md](https://huggingface.co/spacy/pt_core_news_md), Explosion | Análise das frases (tempo verbal) | MIT (spaCy) e CC BY-SA 4.0 (modelo) | spaCy 3.8.18 e pt_core_news_md 3.8.0 |
 | [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), Braille Institute | Fonte do app | OFL-1.1 | pacote `@fontsource-variable/atkinson-hyperlegible-next` 5.3.0 |
+| [segno](https://github.com/heuer/segno), Lars Heuer | Matriz do QR code do cadastro da verificação em duas etapas (gerada no servidor; o app desenha em SVG) | BSD-3-Clause | versão 1.6.6 |
 | [SecLists](https://github.com/danielmiessler/SecLists), Daniel Miessler e colaboradores | Lista de senhas comuns recusadas no cadastro (as 10.000 mais frequentes com 12 ou mais caracteres, derivadas de `xato-net-10-million-passwords-1000000.txt`). Fica só no servidor | MIT | commit `c205c36a` |
 
 ## Datasets de treino

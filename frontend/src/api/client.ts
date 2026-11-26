@@ -12,7 +12,7 @@ import type { z } from "../lib/zod";
 export const CSRF_COOKIE = "__Host-sl_csrf";
 export const CSRF_HEADER = "X-CSRF-Token";
 const ALLOWED_PREFIXES = ["/auth/", "/speech/", "/gloss/"] as const;
-const NO_REFRESH = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/verify-email"]);
+const NO_REFRESH = new Set(["/auth/login", "/auth/login/mfa", "/auth/register", "/auth/refresh", "/auth/verify-email"]);
 export const DEFAULT_TIMEOUT_MS = 15_000;
 const REFRESH_LOCK = "sinalume-refresh";
 
@@ -67,6 +67,7 @@ function codeFor(status: number): ErrorCode {
   if (status === 401) return "nao_autenticado";
   if (status === 403) return "proibido";
   if (status === 404) return "nao_encontrado";
+  if (status === 409) return "invalido";
   if (status === 413) return "grande_demais";
   if (status === 415) return "formato";
   if (status === 422) return "invalido";

@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from email_validator import EmailNotValidError, validate_email
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from src.module.auth.model import UserRole
 from src.util.crypto import normalize_email
@@ -54,6 +54,10 @@ CurrentPassword = Annotated[str, Field(min_length=1, max_length=MAX_PASSWORD_LEN
 NewPassword = Annotated[
     str, Field(min_length=1, max_length=MAX_PASSWORD_LENGTH), AfterValidator(_no_nul), AfterValidator(_check_new_password)
 ]
+# Código do app autenticador: exatamente 6 dígitos ASCII (sem espaços; o front tira antes de enviar).
+TotpCode = Annotated[str, Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")]
+# Código de recuperação: 10 caracteres base32, com ou sem o hífen do meio.
+RecoveryCode = Annotated[str, Field(min_length=10, max_length=11, pattern=r"^[A-Za-z2-7]{5}-?[A-Za-z2-7]{5}$")]
 OpaqueToken = Annotated[str, Field(min_length=16, max_length=MAX_TOKEN_LENGTH, pattern=r"^[A-Za-z0-9_-]+$")]
 
 
@@ -97,6 +101,39 @@ class DeleteAccountIn(_In):
     password: CurrentPassword
 
 
+class _SecondFactorIn(_In):
+    """Exatamente um dos dois: o código do app ou um código de recuperação."""
+
+    code: TotpCode | None = None
+    recovery_code: RecoveryCode | None = None
+
+    @model_validator(mode="after")
+    def _one_factor(self):
+        if (self.code is None) == (self.recovery_code is None):
+            raise ValueError("informe o código do aplicativo ou um código de recuperação")
+        return self
+
+
+class MfaLoginIn(_SecondFactorIn):
+    pass
+
+
+class MfaSetupIn(_In):
+    password: CurrentPassword
+
+
+class MfaEnableIn(_In):
+    code: TotpCode
+
+
+class MfaDisableIn(_SecondFactorIn):
+    password: CurrentPassword
+
+
+class MfaRecoveryCodesIn(_SecondFactorIn):
+    password: CurrentPassword
+
+
 class MessageOut(BaseModel):
     detail: str
 
@@ -104,6 +141,26 @@ class MessageOut(BaseModel):
 class LoginOut(BaseModel):
     detail: str
     next: str
+    mfa_required: bool = False
+
+
+class MfaSetupOut(BaseModel):
+    """Só no cadastro, antes da ativação. Depois de ativo, o segredo nunca mais sai da API."""
+
+    secret: str
+    otpauth_uri: str
+    qr: list[str]
+
+
+class MfaRecoveryCodesOut(BaseModel):
+    detail: str
+    recovery_codes: list[str]
+
+
+class MfaStatusOut(BaseModel):
+    enabled: bool
+    pending: bool
+    recovery_codes_left: int
 
 
 class UserOut(BaseModel):
@@ -111,6 +168,7 @@ class UserOut(BaseModel):
     role: UserRole
     email: str
     email_verified: bool
+    mfa_enabled: bool
     created_at: datetime
 
 

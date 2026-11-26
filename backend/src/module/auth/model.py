@@ -4,7 +4,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, LargeBinary, String, Text, text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, LargeBinary, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -35,6 +35,7 @@ class RevokeReason(str, enum.Enum):
     ACCOUNT_DELETED = "account_deleted"
     ROLE_CHANGED = "role_changed"
     ADMIN = "admin"
+    MFA_CHANGED = "mfa_changed"
 
 
 class User(BaseModel):
@@ -88,6 +89,8 @@ class AuthSession(BaseModel):
         varchar_enum(RevokeReason, name="revoke_reason"), nullable=True
     )
     device_label: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Preenchido quando o login passou pelo segundo fator; a rotação do refresh copia para o filho.
+    mfa_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
 
 class OneTimeToken(BaseModel):
@@ -106,6 +109,37 @@ class OneTimeToken(BaseModel):
         LargeBinary, nullable=False, unique=True, deferred=True, deferred_raiseload=True
     )
     expires_at: Mapped[datetime] = mapped_column(nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(nullable=True)
+
+
+class AuthMfa(BaseModel):
+    """Segundo fator (TOTP) de um usuário. `enabled_at` nulo: cadastro iniciado, ainda não confirmado."""
+
+    __tablename__ = "auth_mfa"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    secret_encrypted: Mapped[str] = mapped_column(Text, nullable=False)  # Fernet (MultiFernet)
+    enabled_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Último passo de 30 s aceito: códigos desse passo ou de passos anteriores são recusados.
+    last_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class MfaRecoveryCode(BaseModel):
+    __tablename__ = "auth_mfa_recovery_codes"
+    __table_args__ = (
+        CheckConstraint("octet_length(code_hmac) = 32", name="code_hmac_len"),
+        Index("ix_auth_mfa_recovery_codes_user_id", "user_id"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # Sem SELECT para a API: o consumo é só pela função auth_consume_recovery_code.
+    code_hmac: Mapped[bytes] = mapped_column(
+        LargeBinary, nullable=False, unique=True, deferred=True, deferred_raiseload=True
+    )
     used_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
 

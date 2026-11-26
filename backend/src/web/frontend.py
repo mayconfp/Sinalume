@@ -30,6 +30,7 @@ APP_ROUTES = (
     "/creditos",
     "/esqueci-a-senha",
     "/redefinir-senha",
+    "/conta/seguranca",
 )
 ASSET_TYPES = {
     ".js": "text/javascript; charset=utf-8",

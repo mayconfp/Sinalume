@@ -13,6 +13,7 @@ const USUARIO = {
   role: "USER",
   email: "pessoa@exemplo.com",
   email_verified: true,
+  mfa_enabled: false,
   created_at: "2026-11-18T10:00:00Z",
 };
 
@@ -72,7 +73,7 @@ describe("Entrar", () => {
     const { chamadas } = fakeFetch({
       "/auth/me": [{ status: 401 }, { status: 200, body: USUARIO }],
       "/auth/refresh": { status: 401 },
-      "/auth/login": { status: 200, body: { detail: "Login realizado", next: "//evil.com" } },
+      "/auth/login": { status: 200, body: { detail: "Login realizado", next: "//evil.com", mfa_required: false } },
     });
     renderAt("/entrar?next=https%3A%2F%2Fevil.com");
     await userEvent.type(await screen.findByLabelText("E-mail"), "pessoa@exemplo.com");
@@ -81,6 +82,74 @@ describe("Entrar", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Falar" })).toBeInTheDocument();
     const login = chamadas.find((c) => c.path === "/auth/login");
     expect(JSON.parse(login?.init.body as string)).toMatchObject({ next: "/falar" });
+  });
+});
+
+describe("Entrar com verificação em duas etapas", () => {
+  async function passarDaSenha() {
+    await userEvent.type(await screen.findByLabelText("E-mail"), "pessoa@exemplo.com");
+    await userEvent.type(screen.getByLabelText("Senha"), "cavalo-correto-bateria-grampo");
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  }
+
+  it("pede o código do app com autocomplete one-time-code e envia só o código", async () => {
+    const { chamadas } = fakeFetch({
+      "/auth/me": [{ status: 401 }, { status: 200, body: { ...USUARIO, mfa_enabled: true } }],
+      "/auth/refresh": { status: 401 },
+      "/auth/login": { status: 200, body: { detail: "Informe o código", next: "/falar", mfa_required: true } },
+      "/auth/login/mfa": { status: 200, body: { detail: "Login realizado", next: "/falar", mfa_required: false } },
+    });
+    renderAt("/entrar");
+    await passarDaSenha();
+    const campo = await screen.findByLabelText("Código do aplicativo");
+    expect(campo).toHaveAttribute("autocomplete", "one-time-code");
+    expect(campo).toHaveAttribute("inputmode", "numeric");
+    await userEvent.type(campo, "123 456");
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Falar" })).toBeInTheDocument();
+    const segundo = chamadas.find((c) => c.path === "/auth/login/mfa");
+    expect(JSON.parse(segundo?.init.body as string)).toEqual({ code: "123456" });
+  });
+
+  it("aceita um código de recuperação no lugar do código do app", async () => {
+    const { chamadas } = fakeFetch({
+      "/auth/me": [{ status: 401 }, { status: 200, body: USUARIO }],
+      "/auth/refresh": { status: 401 },
+      "/auth/login": { status: 200, body: { detail: "Informe o código", next: "/falar", mfa_required: true } },
+      "/auth/login/mfa": { status: 200, body: { detail: "Login realizado", next: "/falar", mfa_required: false } },
+    });
+    renderAt("/entrar");
+    await passarDaSenha();
+    await userEvent.click(await screen.findByRole("button", { name: "Usar um código de recuperação" }));
+    await userEvent.type(screen.getByLabelText("Código de recuperação"), "abcde-fghij");
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    await screen.findByRole("heading", { level: 1, name: "Falar" });
+    const segundo = chamadas.find((c) => c.path === "/auth/login/mfa");
+    expect(JSON.parse(segundo?.init.body as string)).toEqual({ recovery_code: "ABCDE-FGHIJ" });
+  });
+
+  it("código malformado não chama a API; código recusado mostra mensagem própria", async () => {
+    const { chamadas } = fakeFetch({
+      "/auth/me": { status: 401 },
+      "/auth/refresh": { status: 401 },
+      "/auth/login": { status: 200, body: { detail: "Informe o código", next: "/falar", mfa_required: true } },
+      "/auth/login/mfa": { status: 401, body: { detail: "texto do servidor" } },
+    });
+    renderAt("/entrar");
+    await passarDaSenha();
+    const campo = await screen.findByLabelText("Código do aplicativo");
+    await userEvent.type(campo, "12a");
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    expect(campo).toHaveAccessibleDescription("Digite os 6 números do aplicativo.");
+    expect(chamadas.some((c) => c.path === "/auth/login/mfa")).toBe(false);
+    await userEvent.clear(campo);
+    await userEvent.type(campo, "000000");
+    const refreshAntes = chamadas.filter((c) => c.path === "/auth/refresh").length;
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Código não aceito.");
+    expect(screen.queryByText("texto do servidor")).toBeNull();
+    // 401 do segundo passo não dispara refresh (não há sessão ainda).
+    expect(chamadas.filter((c) => c.path === "/auth/refresh")).toHaveLength(refreshAntes);
   });
 });
 

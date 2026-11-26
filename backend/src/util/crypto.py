@@ -51,6 +51,13 @@ class Crypto:
     def token_hmac(self, token: str) -> bytes:
         return hmac_sha256(self._hmac_key, "token:" + token)
 
+    def recovery_code_hmac(self, user_id: object, normalized_code: str) -> bytes:
+        """Ligado ao usuário: o mesmo código em duas contas dá HMACs diferentes."""
+        return hmac_sha256(self._hmac_key, f"mfa-recovery:{user_id}:{normalized_code}")
+
+    def mfa_ticket_hmac(self, ticket: str) -> bytes:
+        return hmac_sha256(self._hmac_key, "mfa-ticket:" + ticket)
+
     def ip_hmac(self, ip: str) -> bytes:
         return hmac_sha256(self._hmac_key, "ip:" + ip)
 
