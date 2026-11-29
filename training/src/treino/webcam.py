@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from treino import manifesto
-from treino.config import data_dir
+from treino.config import data_dir, landmarks_dir
 from treino.extrair import destino, salvar
 from treino.landmarks import Extrator, baixar_modelos, extrair
 from treino.rotulos import NENHUM, Amostra, mapa
@@ -29,9 +29,10 @@ PESSOA = "webcam-01"
 CONSENTIMENTO = "consentimento.json"
 TEXTO_CONSENTIMENTO = (
     "Vou gravar pela webcam. O vídeo fica só na memória e é descartado; ficam salvos apenas os "
-    "landmarks (pontos das mãos e do corpo, sem o rosto), em {pasta}, fora do repositório, para "
-    "treinar e avaliar o classificador de sinais do Sinalume. Posso apagar esses dados a qualquer "
-    "momento apagando a pasta."
+    "landmarks: os pontos das mãos e do corpo e a minha expressão facial, guardada como 52 números "
+    "de expressão (blendshapes) por quadro, sem a malha do rosto e sem imagem do rosto. Eles ficam em "
+    "{pasta}, fora do repositório, para treinar e avaliar o classificador de sinais do Sinalume. "
+    "Posso apagar esses dados a qualquer momento apagando a pasta."
 )
 
 
@@ -69,7 +70,7 @@ def garantir_consentimento(pasta: Path, perguntar: Callable[[str], str] = input)
                 "pessoa": PESSOA,
                 "data": datetime.now().isoformat(timespec="seconds"),
                 "texto": TEXTO_CONSENTIMENTO.format(pasta=pasta),
-                "dados_salvos": "somente landmarks",
+                "dados_salvos": "somente landmarks das mãos e do corpo e blendshapes do rosto",
             },
             ensure_ascii=False,
             indent=2,
@@ -125,7 +126,7 @@ def gravar(
         for k in range(1, tomadas + 1):
             amostra = Amostra("webcam", rotulo, PESSOA, f"sessao-{sessao}-{rotulo.lower()}-{k:02d}")
             dest = destino(base, amostra)
-            while dest.relative_to(base / "landmarks").as_posix() in feitos:  # nunca sobrescreve
+            while dest.relative_to(landmarks_dir(base)).as_posix() in feitos:  # nunca sobrescreve
                 k += 100
                 amostra = Amostra("webcam", rotulo, PESSOA, f"sessao-{sessao}-{rotulo.lower()}-{k:02d}")
                 dest = destino(base, amostra)
@@ -137,7 +138,7 @@ def gravar(
             del quadros  # o vídeo só existiu na memória
             salvar(dest, seq, amostra, video="webcam (não gravado)")
             manifesto.registrar(base, dest)
-            feitos.add(dest.relative_to(base / "landmarks").as_posix())
+            feitos.add(dest.relative_to(landmarks_dir(base)).as_posix())
             salvos.append(dest)
     return salvos
 
@@ -168,7 +169,7 @@ def main(argv: list[str]) -> int:
     if not dispositivo:
         parser.error("nenhuma câmera encontrada")
     base = data_dir()
-    garantir_consentimento(base / "landmarks" / "webcam")
+    garantir_consentimento(landmarks_dir(base) / "webcam")
     salvos = gravar(base, args.sessao, rotulos, args.tomadas, args.segundos, dispositivo)
     print(f"{len(salvos)} gravações salvas (só landmarks)")
     return 0

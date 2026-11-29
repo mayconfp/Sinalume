@@ -22,13 +22,14 @@ Sinalume ainda não foi definida (ver a seção "Licença" do [README](README.md
 ## Datasets de treino
 
 Usados só no treino do classificador de sinais (`training/`, fora da API). Os vídeos não entram no
-repositório nem no app; usamos os landmarks que extraímos deles, o que é uma alteração do material
-original.
+repositório nem no app; usamos os landmarks que extraímos deles (mãos, corpo e os 52 blendshapes do
+rosto, sem a malha nem a imagem do rosto), o que é uma alteração do material original.
 
 | Dataset | Autores | Licença | Fonte e versão fixada |
 | --- | --- | --- | --- |
 | MINDS-Libras (vídeos RGB: 20 sinais, 12 sinalizadores) | Sílvia G. M. Almeida, Tamires M. Rezende, Gabriela T. B. Almeida, Andreia C. R. Toffolo e Frederico G. Guimarães | CC BY 4.0 | [Zenodo 2667329](https://zenodo.org/records/2667329), DOI [10.5281/zenodo.2667329](https://doi.org/10.5281/zenodo.2667329); md5 de cada zip em `training/checksums/minds-rgb.md5` |
 | dataset-libras do IFCE Campus Aracati (10 sinais, 3 ângulos; vídeos de 9 sinalizadores publicados, o artigo cita 10) | J. M. de Sousa Castro, A. H. de C. Siebra, P. A. G. de Oliveira e D. S. do Amaral | CC BY 4.0 | [github.com/jmsousa07/dataset-libras](https://github.com/jmsousa07/dataset-libras), commit `9275f10e`, só os vídeos originais; hashes em `training/checksums/ifce-videos.sha1` |
+| LIBRAS-EQT-UECE, 4ª versão (vídeos RGB; usados só os 44 sinais isolados, 5 informantes) | J. Moraes, E. Moreira, I. Uchoa, A. Nascimento, I. Ferreira, C. Dias, M. Chagas, I. Santos, M. Cavalcante, P. Maia, I. Santos e T. Araujo | **CC BY-NC 4.0 (uso não comercial)** | [Zenodo 21398895](https://zenodo.org/records/21398895), DOI [10.5281/zenodo.21398895](https://doi.org/10.5281/zenodo.21398895), só o `Libras-EQT-UECE (RGB).zip`; md5 em `training/checksums/eqt-uece-v4.md5` |
 
 Citações:
 - ALMEIDA, S. G. M. et al. *MINDS-Libras Dataset*. Zenodo, 2019. DOI 10.5281/zenodo.2667329. A
@@ -36,6 +37,18 @@ Citações:
 - SOUSA CASTRO, J. M. de; SIEBRA, A. H. de C.; OLIVEIRA, P. A. G. de; AMARAL, D. S. do.
   *Desenvolvimento de um dataset de sinais em Libras para machine learning*. XV CONNEPI, IFCE, 2026.
   Disponível em: https://github.com/jmsousa07/dataset-libras.
+- MORAES, J. et al. *LIBRAS-EQT-UECE*. Zenodo, 2026. DOI 10.5281/zenodo.21398895. O LICENSE.txt pede
+  a citação da publicação correspondente em trabalho acadêmico, mas o registro não diz qual é; cita-se o
+  dataset até ela ser identificada.
+
+**Aviso de uso não comercial (LIBRAS-EQT-UECE).** O EQT entra só no perfil de treino `gratuito`. Os
+pesos treinados com ele são material adaptado de uma fonte CC BY-NC 4.0:
+- só podem ser usados de forma não comercial;
+- levam o aviso no `modelo.json`;
+- não são publicados sem a análise da licença.
+
+O perfil `cc-by` (só MINDS-Libras e IFCE) não tem essa restrição. As versões anteriores do EQT eram
+CC BY 4.0, mas a usada é a 4ª, com a CC BY-NC 4.0.
 
 A cópia do MINDS-Libras no Hugging Face (`ibmectech/minds-libras-raw`) não declara licença e **não**
 é a que usamos. No dataset do IFCE, os rótulos com grafias diferentes (por exemplo `Camarão` e

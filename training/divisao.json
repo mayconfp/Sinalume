@@ -1,5 +1,5 @@
 {
-  "_sobre": "Divisão fixa por sinalizador (quem está no teste nunca aparece no treino). Sorteada uma vez com random.Random(2026); os sinalizadores minds-03 e minds-09 ficaram fora do sorteio do teste por terem gravações faltando. O IFCE publicou vídeos de 9 sinalizadores (o artigo cita 10): 5/2/2.",
+  "_sobre": "Divisão fixa por sinalizador (quem está no teste nunca aparece no treino). Sorteada uma vez com random.Random(2026); os sinalizadores minds-03 e minds-09 ficaram fora do sorteio do teste por terem gravações faltando. O IFCE publicou vídeos de 9 sinalizadores (o artigo cita 10): 5/2/2. EQT (fase 9, aprovada em 2026-11-27): 3/1/1 sorteado com random.Random(2026); ordem eqt-01, eqt-03, eqt-04, eqt-05, eqt-02. Synae: só teste externo, nunca treino nem validação.",
   "treino": [
     "minds-01",
     "minds-03",
@@ -13,19 +13,28 @@
     "ifce-03",
     "ifce-05",
     "ifce-06",
-    "ifce-08"
+    "ifce-08",
+    "eqt-01",
+    "eqt-03",
+    "eqt-04"
   ],
   "validacao": [
     "minds-11",
     "minds-12",
     "ifce-07",
-    "ifce-09"
+    "ifce-09",
+    "eqt-05"
   ],
   "teste": [
     "minds-02",
     "minds-07",
     "ifce-02",
-    "ifce-04"
+    "ifce-04",
+    "eqt-02"
+  ],
+  "externo": [
+    "synae-01",
+    "synae-02"
   ],
   "webcam": {
     "_sobre": "Gravações próprias de webcam. Sinais: só avaliação (nunca treino). \"Nenhum sinal\": por sessão, 1 → treino, 2 → validação, 3 → teste, 4 em diante → treino.",

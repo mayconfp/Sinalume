@@ -6,7 +6,18 @@ import pytest
 
 from treino import config
 from treino.baixar import HashMismatch, Item, fetch, git_blob_check, md5_check, sha256_check
-from treino.fontes import ifce_items, minds_items, read_list, safe_relative
+from treino.fontes import (
+    FONTES,
+    ITENS,
+    PERFIS,
+    ifce_items,
+    eqt_items,
+    mendeley_items,
+    minds_items,
+    read_list,
+    safe_relative,
+    synae_items,
+)
 
 CONTEUDO = b"video falso " * 1000
 
@@ -121,6 +132,45 @@ def test_listas_de_checksum_versionadas(tmp_path):
     assert all("/9275f10e13d79540d2b9953411a173a93d6c361e/workspace/images/train/" in i.url for i in ifce_items(tmp_path))
 
 
+def test_fontes_novas_com_licenca_registro_e_pasta_propria(tmp_path):
+    eqt, synae, mendeley = eqt_items(tmp_path), synae_items(tmp_path), mendeley_items(tmp_path)
+    assert [i.dest.name for i in eqt] == ["LICENSE.txt", "README.md", "Libras-EQT-UECE (RGB).zip"]
+    assert all("/records/21398895/files/" in i.url for i in eqt)  # só a 4ª versão (CC BY-NC 4.0)
+    assert not any("-T.zip" in i.url or "Landmarks" in i.url for i in eqt)
+    assert len(synae) == 256 and sum(i.size for i in synae) == 562_635_801
+    assert len({i.dest.parent.name for i in synae}) == 10  # uma pasta por registro (trilha)
+    assert all(i.url.startswith("https://zenodo.org/records/") for i in synae)
+    assert len(mendeley) == 1 and mendeley[0].size == 31_292_736
+    # cada fonte na sua pasta, sempre dentro da pasta de dados
+    pastas = {
+        "eqt": {i.dest.relative_to(tmp_path).parts[0] for i in eqt},
+        "synae": {i.dest.relative_to(tmp_path).parts[0] for i in synae},
+        "mendeley": {i.dest.relative_to(tmp_path).parts[0] for i in mendeley},
+    }
+    assert pastas == {"eqt": {"eqt-uece"}, "synae": {"synae"}, "mendeley": {"mendeley"}}
+    assert all(i.url.startswith("https://") for itens in (eqt, synae, mendeley) for i in itens)
+
+
+def test_toda_fonte_baixavel_tem_licenca_conferida():
+    assert set(ITENS) <= set(FONTES)
+    assert {f.licenca for f in FONTES.values()} <= {"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "LicenseRef-Slovo-Public-License"}
+    assert [n for n, f in FONTES.items() if "NC" in f.licenca] == ["eqt"]  # só a EQT é não comercial
+    assert FONTES["mendeley"].uso == "glosa"  # texto: nunca entra no treino de sinais
+    assert all(f.uso == "sinais" for n, f in FONTES.items() if n not in ("mendeley", "slovo"))
+    # Slovo: só pré-treino (docs/machine-learning.md), nunca num perfil de treino nem combinado com NC
+    assert FONTES["slovo"].uso == "pre-treino" and not any("slovo" in fs for fs in PERFIS.values())
+    assert all(f.registro.startswith("https://") for f in FONTES.values())
+    assert "libras10" not in FONTES  # só Kinect, sem vídeo RGB: fora das fontes
+
+
+def test_nome_do_synae_fora_do_padrao_e_recusado(tmp_path, monkeypatch):
+    lista = tmp_path / "synae.md5"
+    lista.write_text("0" * 32 + "  10  sem-registro.mp4" + chr(10), encoding="utf-8")
+    monkeypatch.setattr("treino.fontes.CHECKSUMS", tmp_path)
+    with pytest.raises(ValueError):
+        synae_items(tmp_path)
+
+
 def test_parcial_maior_que_o_publicado_recomeca(tmp_path):
     it = item(tmp_path, sha256_check(hashlib.sha256(CONTEUDO).hexdigest()))
     (tmp_path / "arquivo.zip.part").write_bytes(CONTEUDO + b"lixo de outro processo")
@@ -138,3 +188,14 @@ def test_dois_downloads_do_mesmo_arquivo_nao_rodam_juntos(tmp_path):
             fetch(it, opener=opener_de(CONTEUDO), log=lambda *_: None)
     assert not (tmp_path / "arquivo.zip.part").exists()
     assert fetch(it, opener=opener_de(CONTEUDO), log=lambda *_: None)  # a trava foi solta
+
+
+def test_perfis_separam_as_licencas():
+    from treino.fontes import FONTES, PERFIS, licencas, nao_comercial
+
+    assert all(FONTES[f].licenca == "CC-BY-4.0" for f in PERFIS["cc-by"])
+    assert not nao_comercial("cc-by") and nao_comercial("gratuito")
+    assert set(PERFIS["gratuito"]) == {"minds", "ifce", "eqt"}
+    # Synae é só teste externo, e o Mendeley é texto: nenhum entra num perfil de treino.
+    assert not {"synae", "mendeley"} & set(PERFIS["cc-by"] + PERFIS["gratuito"])
+    assert {d["licenca"] for d in licencas("gratuito")} == {"CC-BY-4.0", "CC-BY-NC-4.0"}

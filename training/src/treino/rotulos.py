@@ -36,6 +36,38 @@ def amostra_minds(caminho: str) -> Amostra:
     return Amostra("minds", sinais[m["num"]][1], f"minds-{m['pessoa']}", f"rep{int(m['rep'])}")
 
 
+def amostra_synae(caminho: str) -> Amostra:
+    """`20724652/Ouvinte.mp4` → Amostra com o rótulo original (o nome do arquivo, sem a extensão).
+    O rótulo só vira glosa no mapa da fase 9 (rotulos/synae.json); o Synae nunca cria classe nova.
+    A pessoa não é descrita no registro: todas as amostras ficam como `synae` até o mapa dizer quem é."""
+    registro, _, arquivo = caminho.partition("/")
+    if not registro.isdigit() or "/" in arquivo or not arquivo.lower().endswith(".mp4"):
+        raise ValueError(f"nome fora do padrão do Synae: {caminho!r}")
+    return Amostra("synae", arquivo[: -len(".mp4")], "synae", registro)
+
+
+EQT_ZIP = "Libras-EQT-UECE (RGB).zip"
+_EQT_VIDEO = re.compile(r"Libras-EQT-UECE \(RGB\)/(?P<num>\d+)_(?P<rotulo>[^/]+)/(?P<pessoa>INFORMANTE \d ?)/(?P<img>IMG_\d+)\.mp4")
+
+
+def eqt_isolado(caminho: str) -> bool:
+    """O vídeo está numa pasta de sinal isolado do mapa (rotulos/eqt.json)? Frases ficam de fora."""
+    m = _EQT_VIDEO.fullmatch(caminho)
+    return bool(m) and f"{m['num']}_{m['rotulo']}" in mapa("eqt")["isolados"]
+
+
+def amostra_eqt(caminho: str) -> Amostra:
+    """`Libras-EQT-UECE (RGB)/91_Faltar./INFORMANTE 2/IMG_2081.mp4` → Amostra com o rótulo original da
+    pasta ("Faltar."). A glosa vem do mapa na hora de carregar, depois da aprovação."""
+    m = _EQT_VIDEO.fullmatch(caminho)
+    if not m:
+        raise ValueError(f"nome fora do padrão do EQT: {caminho!r}")
+    pessoas = mapa("eqt")["pessoas"]
+    if m["pessoa"] not in pessoas:
+        raise ValueError(f"informante fora do mapa do EQT: {m['pessoa']!r}")
+    return Amostra("eqt", m["rotulo"], pessoas[m["pessoa"]], f"{m['num']}-{m['img']}")
+
+
 @dataclass(frozen=True)
 class Amostra:
     origem: str  # "minds", "ifce" ou "webcam"

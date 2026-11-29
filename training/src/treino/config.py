@@ -8,6 +8,16 @@ TRAINING_ROOT = REPO_ROOT / "training"
 CHECKSUMS = TRAINING_ROOT / "checksums"
 ENV_VAR = "SINALUME_DATA_DIR"
 
+PASTAS_LANDMARKS = {1: "landmarks", 2: "landmarks-v2", 3: "landmarks-v3", 4: "landmarks-v4"}
+"""Uma pasta (e um manifesto) por versão do extrator: os .npz de uma versão nunca sobrescrevem os de
+outra. As versões anteriores ficam guardadas."""
+VERSAO_LANDMARKS = 4
+"""A versão que a extração grava e o treino lê. Igual a treino.landmarks.VERSAO_EXTRATOR (um teste confere)."""
+
+
+def landmarks_dir(base: Path, versao: int = VERSAO_LANDMARKS) -> Path:
+    return base / PASTAS_LANDMARKS[versao]
+
 
 class ConfigError(RuntimeError):
     pass

@@ -32,5 +32,9 @@
     "1": "frontal",
     "2": "lateral direito (+45°)",
     "3": "lateral esquerdo (-45°)"
-  }
+  },
+  "_sobre_excluir": "Vídeos idênticos (SHA-256) a outro: o R3 do Daniel em Computador é cópia do R1, e não conta.",
+  "excluir": [
+    "Computador/Daniel_Computador_R3.mp4"
+  ]
 }

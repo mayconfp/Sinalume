@@ -1,0 +1,41 @@
+{
+  "_status": "Revisado em 2026-11-27. Só teste externo.",
+  "_sobre": "Synae, Sinais da Trilha 01 a 10 (IFCE Tianguá, Zenodo, CC BY 4.0). Só teste externo: nunca cria classe nova, e só entram os sinais que já existem no treino (MINDS e IFCE). O rótulo original é o nome do arquivo sem a extensão. Um nome igual a uma glosa do treino não garante o mesmo sinal (variação regional: o MINDS é de Minas Gerais e o Synae, do Ceará), então cada par precisa ser conferido por alguém fluente.",
+  "sinais": {
+    "Bom dia": "BOM-DIA",
+    "Ruim": "RUIM",
+    "Conhecer": "CONHECER",
+    "Filho": "FILHO",
+    "Amor": "AMOR",
+    "Medo": "MEDO",
+    "Banco": "BANCO",
+    "Banheiro": "BANHEIRO",
+    "5": "CINCO"
+  },
+  "_conferir": {
+    "Banco": "No Synae é a instituição (trilha 'Lugares e Cotidiano'). No MINDS, 'Banco' pode ser a instituição ou o assento: conferir nos vídeos.",
+    "5": "No Synae é o número (trilha 'Números e Quantificadores'). Conferir se é o mesmo sinal do CINCO do MINDS.",
+    "J": "Fica de fora: está na trilha do alfabeto manual, e o alfabeto não entra na Etapa A, embora o IFCE tenha a classe J."
+  },
+  "_sobre_pessoas": "Duas pessoas, conferidas por um quadro de cada vídeo (as imagens não foram guardadas). Cada trilha inteira é de uma pessoa só. Os códigos são pseudônimos.",
+  "pessoas": {
+    "20724652": "synae-01",
+    "20724677": "synae-01",
+    "20724714": "synae-01",
+    "20725227": "synae-01",
+    "20725250": "synae-01",
+    "20725204": "synae-02",
+    "20724807": "synae-02",
+    "20725165": "synae-02",
+    "20725273": "synae-02",
+    "20725298": "synae-02"
+  },
+  "fora": {
+    "20724652": "trilha 01 (Primeiros Sinais): frases e nomes próprios do jogo; nenhum sinal do treino",
+    "20724677": "trilha 02 (Alfabeto Manual): o alfabeto fica fora da Etapa A"
+  },
+  "a_conferir_com_pessoa_fluente": [
+    "Banco",
+    "5"
+  ]
+}

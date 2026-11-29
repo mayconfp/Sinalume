@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from tests.conftest import ExtratorFalso, landmark, resultado_mao
+from treino.config import landmarks_dir
 from treino import extrair as ex_mod
 from treino import manifesto
 from treino.landmarks import MAO_DIR, MAO_ESQ, N_PONTOS, POSE, extrair, montar_quadro, preparar_quadro
@@ -132,13 +133,61 @@ def test_zip_extrai_so_videos_de_verdade(tmp_path):
     assert nomes == ["Sinalizador01/Canon/01AcontecerSinalizador01-1.mp4"]
 
 
+VIDEO = "Sinalizador01/Canon/01AcontecerSinalizador01-1.mp4"
+
+
+def test_zip_do_macos_com_posicoes_erradas_em_4gb_e_extraido(tmp_path, monkeypatch):
+    """O zipfile soma 2^32 às posições de um zip do macOS acima de 4 GB; o extrator acha a certa."""
+    z = zip_com(tmp_path / "x.zip", {"Sinalizador01/.DS_Store": b"d", VIDEO: b"video"})
+    infolist = zipfile.ZipFile.infolist
+    ja_deslocados: set[int] = set()  # ZipInfo tem __slots__: marca pelo id
+
+    def deslocado(self):
+        infos = infolist(self)
+        for i in infos:
+            if id(i) not in ja_deslocados:
+                i.header_offset += ex_mod.ZIP32
+                ja_deslocados.add(id(i))
+        return infos
+
+    monkeypatch.setattr(zipfile.ZipFile, "infolist", deslocado)
+    nomes = ex_mod.extrair_zip_seguro(z, tmp_path / "tmp")
+    assert nomes == [VIDEO]
+    assert (tmp_path / "tmp" / "Sinalizador01" / "Canon" / "01AcontecerSinalizador01-1.mp4").read_bytes() == b"video"
+
+
+def test_fim_de_cada_entrada_e_refeito_com_as_posicoes_corrigidas(tmp_path):
+    """A checagem de sobreposição do zipfile usa o fim de cada entrada; ele tem de seguir as posições certas."""
+    z = zip_com(tmp_path / "x.zip", {"a.mp4": b"1" * 50, "b.mp4": b"2" * 50, "c.mp4": b"3" * 50})
+    with zipfile.ZipFile(z) as zf:
+        reais = [i.header_offset for i in zf.filelist]
+        for i in zf.filelist[:2]:  # as duas primeiras como num zip do macOS: posição + 2^32
+            i.header_offset += ex_mod.ZIP32
+        ex_mod.corrigir_offsets(zf, z.stat().st_size)
+        assert [i.header_offset for i in zf.filelist] == reais
+        assert [i._end_offset for i in zf.filelist] == [*reais[1:], zf.start_dir]
+        assert [zf.read(i) for i in zf.filelist] == [b"1" * 50, b"2" * 50, b"3" * 50]
+
+
+def test_posicao_sem_cabecalho_com_o_mesmo_nome_nao_e_aceita(tmp_path):
+    """Só vale a posição com a assinatura e o mesmo nome: um cabeçalho de outra entrada é recusado."""
+    z = zip_com(tmp_path / "x.zip", {"a.mp4": b"1", "b.mp4": b"2"})
+    with zipfile.ZipFile(z) as zf:
+        a, b = zf.infolist()
+        b.header_offset = a.header_offset + ex_mod.ZIP32  # aponta (módulo 2^32) para o cabeçalho de "a"
+        ex_mod.corrigir_offsets(zf, z.stat().st_size)
+        assert b.header_offset == a.header_offset + ex_mod.ZIP32  # não corrigiu para a entrada errada
+        with pytest.raises(zipfile.BadZipFile):
+            zf.open(b)
+
+
 def test_processar_salva_npz_no_formato_certo(base, monkeypatch):
     monkeypatch.setattr(ex_mod, "Extrator", ExtratorFalso)
     rgb = np.zeros((720, 404, 3), np.uint8)
     monkeypatch.setattr(ex_mod, "quadros_do_video", lambda _: ((rgb, i * 33) for i in range(40)))
     a = amostra_ifce("Azul/Joao_Azul_R1.mp4")
     dest = ex_mod._processar(base / "x.mp4", ex_mod.destino(base, a), a, "Azul/Joao_Azul_R1.mp4", {})
-    assert dest == base / "landmarks" / "ifce" / "ifce-05" / "AZUL_R1.npz"
+    assert dest == landmarks_dir(base) / "ifce" / "ifce-05" / "AZUL_R1.npz"
     with np.load(dest, allow_pickle=False) as z:
         assert z["pontos"].shape == (40, N_PONTOS, 3) and z["pontos"].dtype == np.float32
         assert (int(z["largura"]), int(z["altura"])) == (404, 720)
@@ -168,7 +217,7 @@ def test_minds_apaga_a_pasta_temporaria(base, monkeypatch):
 
 
 def test_manifesto_detecta_alteracao_e_arquivo_extra(base):
-    pasta = base / "landmarks" / "ifce" / "ifce-01"
+    pasta = landmarks_dir(base) / "ifce" / "ifce-01"
     pasta.mkdir(parents=True)
     a = pasta / "AZUL_R1.npz"
     a.write_bytes(b"dados")

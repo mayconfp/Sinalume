@@ -35,6 +35,31 @@ Próximas etapas:
 
 O roteiro completo, com as dependências entre as etapas, está em [docs/escopo.md](docs/escopo.md).
 
+## Desafios
+
+Reconhecer Libras pela câmera é um problema em aberto, e ninguém hoje traduz uma conversa livre em
+Libras com boa precisão. O Sinalume não promete isso. A proposta é começar pequeno, medir com honestidade
+e crescer com a comunidade surda. Os desafios principais:
+
+- **Vocabulário pequeno.** Hoje o modelo reconhece 30 sinais isolados, gravados um por vez. Uma conversa
+  usa milhares.
+- **Sinalização contínua.** Numa conversa, os sinais vêm emendados, e cada um muda um pouco conforme o
+  sinal de antes e o de depois. Separar onde um termina e o outro começa é bem mais difícil que
+  reconhecer um sinal sozinho.
+- **Expressão facial.** Em Libras, o rosto faz parte da gramática: marca pergunta, negação e
+  intensidade. Hoje o rosto fica de fora de propósito, porque é dado biométrico (LGPD), e por isso
+  parte do sentido se perde.
+- **Variação entre pessoas e regiões.** Cada pessoa sinaliza do seu jeito, e há sinais diferentes de
+  uma região para outra. Um modelo que vai bem com quem ele viu pode errar com quem ele nunca viu.
+- **Câmera e iluminação.** Câmera comum, pouca luz, fundo cheio de coisas ou as mãos saindo do quadro
+  atrapalham o reconhecimento.
+- **Poucos dados abertos de Libras.** Para fala existem milhões de horas gravadas. Para Libras, os
+  conjuntos abertos têm poucas pessoas e poucos sinais.
+
+**Quando não reconhece um sinal, o Sinalume avisa.** Abaixo de um limite de confiança, ele mostra que
+não reconheceu, em vez de chutar. Se a IA que monta a frase falhar, a tela mostra a glosa, isto é, os
+sinais reconhecidos, nunca uma frase inventada.
+
 ## Como funciona
 
 As etapas com borda tracejada, marcadas "(a fazer)", ainda não existem.
@@ -254,6 +279,23 @@ E2E_VOZ=1 npm run test:e2e:voz                         # ponta a ponta com fala 
   lockfile conferido, `npm audit` (produção sem exceções; desenvolvimento com allowlist que vence),
   assinaturas dos pacotes, lint, tipos, Vitest, build sem source maps e gitleaks no build; e o Playwright
   de segurança e acessibilidade no build.
+
+## Como contribuir
+
+O Sinalume ainda não aceita contribuições. O repositório será aberto quando a licença do projeto for
+definida (ver "Licença do Sinalume", abaixo).
+
+- **Pessoas surdas são muito bem-vindas** para testar e orientar o projeto: dizer o que funciona, o que
+  não funciona e o que faz falta numa conversa de verdade.
+- **Gravações de sinais só vão entrar pelo fluxo próprio do Sinalume**, com o consentimento registrado
+  antes de gravar e revisão antes de entrar no treino. Nunca por e-mail ou mensagem: por favor, não
+  envie vídeos.
+
+**Contato:**
+- Parcerias e contato direto: [LinkedIn](https://www.linkedin.com/in/maycon-felipe-ba6939304).
+- Dúvidas, sugestões e problemas: pelas Discussions e Issues do GitHub, quando o repositório for aberto.
+
+Por favor, não envie vídeos de sinais por nenhum desses canais.
 
 ## Créditos e licenças
 

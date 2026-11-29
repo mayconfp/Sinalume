@@ -7,7 +7,7 @@ import torch
 
 from tests.conftest import ExtratorFalso, pontos_sinteticos
 from treino import manifesto, webcam
-from treino.config import REPO_ROOT, TRAINING_ROOT
+from treino.config import REPO_ROOT, TRAINING_ROOT, landmarks_dir
 from treino.dados import carregar, carregar_divisao, grupo_de
 from treino.extrair import salvar
 from treino.landmarks import Sequencia
@@ -43,7 +43,7 @@ def test_normalizacao_recorta_o_repouso_e_marca_ausencias():
     # Depois do recorte, só os quadros de margem (MARGEM = 2, nas pontas) ficam sem mãos.
     assert (x[3:-3, -2:] == 1).all()
     assert (x[0, -2:] == 0).all() and (x[-1, -2:] == 0).all()
-    trechos = trechos_sem_maos(p)
+    trechos = trechos_sem_maos(p, 640, 480)
     assert [(t.start, t.stop) for t in trechos] == [(0, 18), (42, 60)]
     repouso = normalizar(p[trechos[0]], 640, 480, recortar=False)
     assert (repouso[:, -2:] == 0).all()
@@ -62,7 +62,13 @@ def test_divisao_versionada_sem_sobreposicao_e_sem_3_e_9_no_teste():
     grupos = [set(d[g]) for g in ("treino", "validacao", "teste")]
     assert not (grupos[0] & grupos[1] or grupos[0] & grupos[2] or grupos[1] & grupos[2])
     assert {"minds-03", "minds-09"}.isdisjoint(d["teste"])
-    assert set().union(*grupos) == {f"minds-{i:02d}" for i in range(1, 13)} | {f"ifce-{i:02d}" for i in range(1, 10)}
+    assert set().union(*grupos) == (
+        {f"minds-{i:02d}" for i in range(1, 13)} | {f"ifce-{i:02d}" for i in range(1, 10)} | {f"eqt-0{i}" for i in range(1, 6)}
+    )
+    # Fase 9: EQT 3/1/1; os testes do MINDS e do IFCE continuam os do v3 (critério da fase 11).
+    assert {"eqt-01", "eqt-03", "eqt-04"} <= grupos[0] and "eqt-05" in grupos[1] and "eqt-02" in grupos[2]
+    assert {s for s in d["teste"] if not s.startswith("eqt")} == {"minds-02", "minds-07", "ifce-02", "ifce-04"}
+    assert set(d["externo"]) == {"synae-01", "synae-02"} and not set(d["externo"]) & set().union(*grupos)
 
 
 def test_divisao_com_sinalizador_repetido_e_recusada(tmp_path):
@@ -125,7 +131,7 @@ def test_pesos_em_safetensors_recarregam_igual_e_checksum_confere(tmp_path):
 def test_carregar_junta_repouso_como_nenhum(base):
     for pessoa, grupo in (("minds-01", "treino"), ("minds-02", "teste")):
         a = Amostra("minds", "AZUL", pessoa, "rep1")
-        dest = base / "landmarks" / "minds" / pessoa / "AZUL_rep1.npz"
+        dest = landmarks_dir(base) / "minds" / pessoa / "AZUL_rep1.npz"
         salvar(dest, Sequencia(pontos_sinteticos(60, 20, 40), np.arange(60), 640, 480), a, "x.mp4")
         manifesto.registrar(base, dest)
     conjs = carregar(base, list(manifesto.conferir(base)), carregar_divisao())
@@ -167,10 +173,10 @@ def test_webcam_grava_so_landmarks(base, monkeypatch):
 
 def test_webcam_sem_consentimento_nao_grava(base):
     with pytest.raises(SystemExit):
-        webcam.garantir_consentimento(base / "landmarks" / "webcam", perguntar=lambda _: "não")
-    assert not (base / "landmarks" / "webcam" / webcam.CONSENTIMENTO).exists()
-    webcam.garantir_consentimento(base / "landmarks" / "webcam", perguntar=lambda _: "sim")
-    assert (base / "landmarks" / "webcam" / webcam.CONSENTIMENTO).exists()
+        webcam.garantir_consentimento(landmarks_dir(base) / "webcam", perguntar=lambda _: "não")
+    assert not (landmarks_dir(base) / "webcam" / webcam.CONSENTIMENTO).exists()
+    webcam.garantir_consentimento(landmarks_dir(base) / "webcam", perguntar=lambda _: "sim")
+    assert (landmarks_dir(base) / "webcam" / webcam.CONSENTIMENTO).exists()
 
 
 # --- Repositório -------------------------------------------------------------------------------------

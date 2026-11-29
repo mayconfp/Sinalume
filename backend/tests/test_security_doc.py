@@ -140,6 +140,10 @@ def _has_deploy() -> bool:
         ("DATA_RETENTION_DAYS", lambda: _uses_in_backend("DATA_RETENTION_DAYS")),
         ("docs/resposta-vazamento.md", lambda: (ROOT / "docs" / "resposta-vazamento.md").exists()),
         ("valem a partir do item 10", _has_deploy),
+        (
+            "Fontes e licenças no `modelo.json`",
+            lambda: '"licencas"' in (ROOT / "training" / "src" / "treino" / "treinar.py").read_text(encoding="utf-8"),
+        ),
     ],
 )
 def test_pendencias_verificaveis_batem_com_o_ci_e_o_codigo(name, implemented):

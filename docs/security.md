@@ -135,6 +135,14 @@ teste e plano de saída: `docs/adr/004-avatar-vlibras-em-origem-isolada.md`.
 - Checksum dos datasets, conferido antes do treino.
 - Uploads validados por magic bytes, tamanho e duração, nunca só pela extensão.
 - Contribuições de sinais ao dataset passam por revisão antes de entrar no treino (anti envenenamento).
+- Do rosto, só os 52 blendshapes do MediaPipe, os 3 ângulos da pose da cabeça (guinada, arfagem e
+  rolagem) e o indicador de rosto detectado, como dado derivado. Da matriz de transformação do rosto, só
+  saem os 3 ângulos: a matriz e a translação não são guardadas. Nunca a malha de 478 pontos, nem imagem
+  do rosto, nem embedding que identifique a pessoa.
+- Blendshapes e ângulos da cabeça nunca vão para logs nem para o LLM.
+- Cada fonte de dados tem a licença registrada (`training/src/treino/fontes.py`), e cada modelo
+  registra no `modelo.json` as fontes e as licenças usadas. Pesos treinados com fonte NC levam aviso de
+  uso não comercial e não são publicados sem a análise da licença.
 
 ## Armazenamento de objetos
 Detalhes em `docs/security.md`.
@@ -173,6 +181,10 @@ Detalhes em `docs/security.md`.
 - Consentimento registrado antes de gravar voz ou imagem.
 - Usuários menores de idade exigem o consentimento de um dos pais ou responsável.
 - Salvar landmarks em vez de vídeo bruto.
+- No navegador, nada do rosto do usuário é guardado: os blendshapes e os ângulos da cabeça vão para o
+  classificador e são descartados, como os landmarks das mãos.
+- O consentimento do dataset próprio (webcam e contribuições) cita a expressão facial, além das mãos e
+  do corpo.
 - Prazo de retenção definido (`DATA_RETENTION_DAYS`), com remoção automática dos dados vencidos.
 - Rota para o usuário apagar os próprios dados.
 - Log de auditoria de acesso e alteração de dados pessoais.
