@@ -54,11 +54,11 @@ test.describe("headers e CSP do build", () => {
       expect(csp["frame-src"]).toBe(PLAYER);
       expect(csp["frame-ancestors"]).toBe("'none'");
       expect(csp["form-action"]).toBe("'none'");
-      expect(csp["worker-src"]).toBe("'none'");
+      expect(csp["worker-src"]).toBe("'self'");
       expect(csp["object-src"]).toBe("'none'");
       expect(csp["base-uri"]).toBe("'none'");
       expect(csp["require-trusted-types-for"]).toBe("'script'");
-      expect(csp["trusted-types"]).toBe("'none'");
+      expect(csp["trusted-types"]).toBe("signs-worker");
       expect(h["content-security-policy"]).not.toMatch(/unsafe|data:/);
       expect(h["strict-transport-security"]).toContain("max-age=");
       expect(h["x-content-type-options"]).toBe("nosniff");

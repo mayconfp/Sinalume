@@ -21,14 +21,14 @@ export function devCsp(nonce, playerOrigin) {
     "connect-src 'self' ws://localhost:5173",
     `frame-src ${playerOrigin}`,
     "media-src 'none'",
-    "worker-src 'none'",
+    "worker-src 'self'",
     "manifest-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
     "require-trusted-types-for 'script'",
-    "trusted-types 'none'",
+    "trusted-types signs-worker",
   ].join("; ");
 }
 

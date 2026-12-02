@@ -8,6 +8,7 @@ export const ROTAS = {
   cadastro: "/cadastro",
   verificarEmail: "/verificar-email",
   falar: "/falar",
+  sinalizar: "/sinalizar",
   termos: "/termos",
   creditos: "/creditos",
   esqueciSenha: "/esqueci-a-senha",

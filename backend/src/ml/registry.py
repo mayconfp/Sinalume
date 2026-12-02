@@ -5,6 +5,8 @@
 - Todo arquivo de modelo tem o SHA-256 conferido antes de carregar (src/ml/checksums/).
 - O modo neural do VLIBRAS só carrega se VLIBRAS_NEURAL_ENABLED=true, pelo loader estrito.
 - O mapa NFC → nome exato do sinal vem do manifesto versionado dos bundles (não precisa dos bundles).
+- O classificador de sinais (SIGNS_MODEL_DIR) é exportado do treino (`python -m treino.exportar_signs`):
+  dois `.npz` só com arrays, lidos sem pickle, e o `signs.json` (docs/machine-learning.md).
 """
 
 import logging
@@ -27,6 +29,7 @@ VLIBRAS_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-v1.3.4.sha256"
 VLIBRAS_PACKAGE_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-translator-1.3.3-package.sha256"
 # Nomes dos 23.397 sinais (bundles) do VLibras. 90 estão em NFD; a glosa precisa do nome exato.
 BUNDLES_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-bundles-2018.3.1-BR.sha256"
+SIGNS_MANIFEST = safe_load.CHECKSUMS_DIR / "signs.sha256"
 
 
 class ModelLoadError(RuntimeError):
@@ -42,6 +45,8 @@ class ModelRegistry:
     bundle_index: Mapping[str, str] = field(default_factory=dict)
     # O Translator do vlibras guarda o estado da frase em atributos: uma tradução por vez.
     translator_lock: threading.Lock = field(default_factory=threading.Lock, compare=False)
+    # Classificador de sinais (src/module/signs/gru.py); None só nos testes que não usam sinais.
+    signs: Any = None
 
 
 def load_bundle_index(manifest: Path = BUNDLES_MANIFEST) -> dict[str, str]:
@@ -57,6 +62,15 @@ def load_bundle_index(manifest: Path = BUNDLES_MANIFEST) -> dict[str, str]:
             raise ModelLoadError(f"Manifesto dos sinais: dois nomes com o mesmo NFC ({ascii(key)})")
         index[key] = name
     return index
+
+
+def _create_signs(model_dir: Path) -> Any:
+    from src.module.signs.gru import ModeloInvalido, carregar
+
+    try:
+        return carregar(model_dir)
+    except ModeloInvalido as exc:
+        raise ModelLoadError(f"Sinais: {exc}") from exc
 
 
 def _vlibras_package_dir() -> Path:
@@ -119,9 +133,14 @@ def load_models(settings: Settings) -> ModelRegistry:
     bundle_index = load_bundle_index()
     logger.info("Índice de sinais: %d nomes", len(bundle_index))
 
+    _verify(settings.SIGNS_MODEL_DIR, SIGNS_MANIFEST, "Sinais")
+    signs = _create_signs(settings.SIGNS_MODEL_DIR)
+    logger.info("Classificador de sinais carregado de %s", _shown(settings.SIGNS_MODEL_DIR))
+
     return ModelRegistry(
         whisper=whisper,
         translator=translator,
         neural_enabled=settings.VLIBRAS_NEURAL_ENABLED,
         bundle_index=bundle_index,
+        signs=signs,
     )

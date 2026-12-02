@@ -154,7 +154,11 @@ def fake_models(tmp_path, monkeypatch):
     monkeypatch.setattr(registry, "_create_translator", count("translator", "TRADUTOR"))
     monkeypatch.setattr(registry, "_attach_neural", count("neural", None))
     monkeypatch.setattr(safe_load, "install_strict_loader", lambda *_: None)
-    settings = make_settings(ML_PRELOAD=True, WHISPER_MODEL_DIR=whisper_dir, VLIBRAS_MODEL_DIR=vlibras_dir)
+    signs_dir = Path(__file__).parent / "fixtures" / "signs"  # modelo pequeno de teste, com checksum próprio
+    monkeypatch.setattr(registry, "SIGNS_MANIFEST", signs_dir / "signs.sha256")
+    settings = make_settings(
+        ML_PRELOAD=True, WHISPER_MODEL_DIR=whisper_dir, VLIBRAS_MODEL_DIR=vlibras_dir, SIGNS_MODEL_DIR=signs_dir
+    )
     return settings, calls
 
 

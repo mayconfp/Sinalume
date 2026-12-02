@@ -1,10 +1,11 @@
 import hashlib
 import io
+import threading
 from pathlib import Path
 
 import pytest
 
-from treino import config
+from treino import baixar, config
 from treino.baixar import HashMismatch, Item, fetch, git_blob_check, md5_check, sha256_check
 from treino.fontes import (
     FONTES,
@@ -156,9 +157,10 @@ def test_toda_fonte_baixavel_tem_licenca_conferida():
     assert {f.licenca for f in FONTES.values()} <= {"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "LicenseRef-Slovo-Public-License"}
     assert [n for n, f in FONTES.items() if "NC" in f.licenca] == ["eqt"]  # só a EQT é não comercial
     assert FONTES["mendeley"].uso == "glosa"  # texto: nunca entra no treino de sinais
-    assert all(f.uso == "sinais" for n, f in FONTES.items() if n not in ("mendeley", "slovo"))
-    # Slovo: só pré-treino (docs/machine-learning.md), nunca num perfil de treino nem combinado com NC
-    assert FONTES["slovo"].uso == "pre-treino" and not any("slovo" in fs for fs in PERFIS.values())
+    assert all(f.uso == "sinais" for n, f in FONTES.items() if n not in ("mendeley", "slovo", "popsign"))
+    # Slovo e PopSign: só pré-treino (docs/machine-learning.md, docs/machine-learning.md), nunca num perfil de treino
+    for pre in ("slovo", "popsign"):
+        assert FONTES[pre].uso == "pre-treino" and not any(pre in fs for fs in PERFIS.values())
     assert all(f.registro.startswith("https://") for f in FONTES.values())
     assert "libras10" not in FONTES  # só Kinect, sem vídeo RGB: fora das fontes
 
@@ -199,3 +201,95 @@ def test_perfis_separam_as_licencas():
     # Synae é só teste externo, e o Mendeley é texto: nenhum entra num perfil de treino.
     assert not {"synae", "mendeley"} & set(PERFIS["cc-by"] + PERFIS["gratuito"])
     assert {d["licenca"] for d in licencas("gratuito")} == {"CC-BY-4.0", "CC-BY-NC-4.0"}
+
+
+GRANDE = bytes(range(256)) * 4096  # 1 MB
+
+
+def servidor_de_trechos(data: bytes, cair_no_primeiro: bool = False, status: int = 206, sobra: int = 0):
+    """Servidor falso que responde `bytes=a-b`; opcionalmente corta a primeira conexão de cada trecho."""
+    chamadas: list[tuple[int, int]] = []
+    trava_ = threading.Lock()
+
+    def abrir(url, inicio, fim):
+        with trava_:
+            primeira = all(c[1] != fim for c in chamadas)
+            chamadas.append((inicio, fim))
+        corpo = data[inicio : fim + 1] + b"x" * sobra
+        if cair_no_primeiro and primeira:
+            corpo = corpo[: len(corpo) // 2]
+
+            class Cortada(Resposta):
+                def read(self, n=-1):
+                    bloco = super().read(n)
+                    if not bloco:
+                        raise ConnectionError("conexão caiu")
+                    return bloco
+
+            return Cortada(corpo, status)
+        return Resposta(corpo, status)
+
+    abrir.chamadas = chamadas
+    return abrir
+
+
+def item_grande(tmp_path: Path) -> Item:
+    return Item("https://exemplo/grande.tar", tmp_path / "grande.tar", len(GRANDE),
+                sha256_check(hashlib.sha256(GRANDE).hexdigest()))
+
+
+@pytest.fixture
+def partes_pequenas(monkeypatch):
+    monkeypatch.setattr(baixar, "PARTES_MIN_BYTES", 1024)
+
+
+def test_em_partes_monta_o_arquivo_e_confere(tmp_path, partes_pequenas):
+    abrir = servidor_de_trechos(GRANDE)
+    it = item_grande(tmp_path)
+    assert baixar.fetch_partes(it, 4, abrir=abrir, log=lambda *_: None)
+    assert it.dest.read_bytes() == GRANDE
+    assert len(abrir.chamadas) == 4
+    assert not list(tmp_path.glob("*.part*"))
+    assert not baixar.fetch_partes(it, 4, abrir=abrir, log=lambda *_: None)  # já conferido
+
+
+def test_nunca_mais_que_quatro_conexoes(tmp_path, partes_pequenas):
+    abrir = servidor_de_trechos(GRANDE)
+    assert baixar.fetch_partes(item_grande(tmp_path), 50, abrir=abrir, log=lambda *_: None)
+    assert len(abrir.chamadas) == baixar.CONEXOES_MAX == 4
+
+
+def test_em_partes_retoma_cada_trecho(tmp_path, partes_pequenas):
+    abrir = servidor_de_trechos(GRANDE, cair_no_primeiro=True)
+    it = item_grande(tmp_path)
+    assert baixar.fetch_partes(it, 4, abrir=abrir, log=lambda *_: None, sleep=lambda _: None)
+    assert it.dest.read_bytes() == GRANDE
+    assert len(abrir.chamadas) == 8  # cada trecho caiu uma vez e retomou do meio
+    assert all(inicio > 0 for inicio, _ in abrir.chamadas[4:])
+
+
+def test_em_partes_hash_errado_apaga_e_para(tmp_path, partes_pequenas):
+    it = Item("https://exemplo/grande.tar", tmp_path / "grande.tar", len(GRANDE), sha256_check("0" * 64))
+    with pytest.raises(HashMismatch):
+        baixar.fetch_partes(it, 4, abrir=servidor_de_trechos(GRANDE), log=lambda *_: None)
+    assert not list(tmp_path.glob("grande.tar.part*")) and not it.dest.exists()
+
+
+@pytest.mark.parametrize("servidor", [{"status": 200}, {"sobra": 10}])
+def test_servidor_que_ignora_o_trecho_para_o_download(tmp_path, partes_pequenas, servidor):
+    with pytest.raises(baixar.RangeIgnorado):
+        baixar.fetch_partes(item_grande(tmp_path), 4, abrir=servidor_de_trechos(GRANDE, **servidor),
+                            log=lambda *_: None)
+    assert not (tmp_path / "grande.tar").exists()
+
+
+def test_arquivo_pequeno_vai_numa_conexao_so(tmp_path):
+    abrir = servidor_de_trechos(CONTEUDO)
+    it = item(tmp_path, md5_check(hashlib.md5(CONTEUDO, usedforsecurity=False).hexdigest()))
+    assert baixar.fetch_partes(it, 4, abrir=abrir, log=lambda *_: None)
+    assert it.dest.read_bytes() == CONTEUDO and abrir.chamadas == [(0, len(CONTEUDO) - 1)]
+
+
+def test_trecho_so_por_https():
+    with pytest.raises(ValueError, match="só HTTPS"):
+        baixar._abrir_trecho("http://exemplo/x.tar", 0, 10)

@@ -57,6 +57,9 @@ MODULE_PACKAGE = "src.module"
 ASSETS_PREFIX = "/assets/"
 # Rotas que recebem áudio no corpo bruto: limite SPEECH_MAX_BYTES em vez de MAX_BODY_BYTES.
 AUDIO_ROUTES = ("/speech/transcribe", "/speech/gloss")
+# Rotas que recebem o tensor de um sinal (32 × 178 float32, ~22 KB): limite bem abaixo do global.
+SIGNS_ROUTES = ("/signs/classificar",)
+SIGNS_MAX_BYTES = 32 * 1024
 CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 CORS_HEADERS = ["Content-Type", "X-CSRF-Token", "X-Request-ID"]
 _REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
@@ -368,7 +371,7 @@ def create_app(
 
     include_module_routers(app, module_package)
     if settings.FRONTEND_DIST_DIR is not None and settings.PLAYER_ORIGIN is not None:
-        mount_frontend(app, settings.FRONTEND_DIST_DIR, settings.PLAYER_ORIGIN)
+        mount_frontend(app, settings.FRONTEND_DIST_DIR, settings.PLAYER_ORIGIN, settings.MEDIAPIPE_MODEL_DIR)
 
     # add_middleware põe cada um por fora do anterior. Ordem final, de fora para dentro:
     # Security -> BodyLimit -> CORS -> rate limit -> rotas.
@@ -387,7 +390,10 @@ def create_app(
     app.add_middleware(
         BodyLimitMiddleware,
         max_bytes=settings.MAX_BODY_BYTES,
-        route_limits={path: settings.SPEECH_MAX_BYTES for path in AUDIO_ROUTES},
+        route_limits={
+            **{path: settings.SPEECH_MAX_BYTES for path in AUDIO_ROUTES},
+            **dict.fromkeys(SIGNS_ROUTES, SIGNS_MAX_BYTES),
+        },
     )
     app.add_middleware(SecurityMiddleware)
     return app

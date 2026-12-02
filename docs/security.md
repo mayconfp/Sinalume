@@ -34,7 +34,7 @@ respostas, inclusive as de erro.
 Em todas as origens:
 - `Strict-Transport-Security: max-age=63072000; includeSubDomains`
 - `Content-Security-Policy` com nonce por requisição. Proibido `unsafe-inline` e `unsafe-eval`, com uma
-  única exceção (abaixo).
+  única exceção (abaixo). `'wasm-unsafe-eval'` só no worker do reconhecimento de sinais (abaixo).
 - `X-Content-Type-Options: nosniff`
 - `Cross-Origin-Resource-Policy: same-origin`
 - `Cache-Control: no-store`, menos nos arquivos de `/assets/` do build, que têm hash no nome.
@@ -60,6 +60,21 @@ CSP do player tem `'unsafe-eval'`, com estas condições obrigatórias:
 
 O CSP do app e o da API continuam sem `unsafe-*`. A exceção não vale para nenhuma outra origem. Motivo,
 teste e plano de saída: `docs/adr/004-avatar-vlibras-em-origem-isolada.md`.
+
+**Exceção do `wasm-unsafe-eval`, só no worker dos sinais.** O MediaPipe, que tira os pontos das mãos, do
+corpo e do rosto da câmera, é WebAssembly; sem `'wasm-unsafe-eval'`, o navegador não o compila. Por isso,
+e só por isso, o script do worker (`/assets/signs-worker-<hash>.js`) recebe um CSP próprio,
+`default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'`, com
+estas condições obrigatórias:
+- só a resposta do worker tem a palavra; o `index.html`, os outros arquivos e a API continuam sem `unsafe-*`;
+- nunca `'unsafe-eval'`: `'wasm-unsafe-eval'` libera só compilar WebAssembly, não `eval` de texto (o
+  código do MediaPipe 1.2.3 foi lido: sem `eval` nem `new Function`);
+- o worker não tem DOM nem cookies e só fala com a própria origem; recebe quadros e devolve pontos e
+  tensores, com o formato das mensagens conferido dos dois lados;
+- o app cria o worker por uma política de Trusted Types própria (`signs-worker`), que só aceita a URL do
+  worker do build; o CSP do app libera `worker-src 'self'` e só essa política.
+
+Motivo e testes: `docs/machine-learning.md`.
 
 ## Criptografia
 - Senhas com Argon2id, usando `pwdlib` ou `argon2-cffi`. Não usar `passlib`.

@@ -1,0 +1,311 @@
+.sinalizar {
+  display: grid;
+  gap: var(--e-5);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* O palco: o elemento principal. Moldura Anil com a borda de luz (Lume) no topo. */
+.palco {
+  position: relative;
+  margin: 0;
+  border: 0.75rem solid var(--anil);
+  border-radius: var(--raio-palco);
+  background: var(--branco);
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  max-height: 62vh;
+  width: 100%;
+}
+
+.palco::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.375rem;
+  background: var(--lume);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.semAvatar {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--e-5);
+  text-align: center;
+}
+
+/* Textos soltos, sem caixa: não disputam atenção com o avatar. */
+.textos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-5);
+}
+
+.rotulo {
+  font-size: var(--t-0);
+  font-weight: var(--peso-rotulo);
+  color: var(--grafite);
+  margin: 0 0 var(--e-2);
+}
+
+.fala {
+  font-size: var(--t-1);
+  margin: 0;
+  max-width: 40ch;
+}
+
+.vazio {
+  color: var(--grafite);
+  margin: 0;
+}
+
+.sinais {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2) var(--e-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-1);
+  font-weight: var(--peso-rotulo);
+  letter-spacing: 0.02em;
+}
+
+.sinais li {
+  padding: 0 var(--e-1);
+  border-bottom: 3px solid transparent;
+}
+
+/* Sinal atual: destaque por forma (sublinhado grosso) e cor, nunca só por cor. */
+.sinais li[aria-current="true"] {
+  border-bottom-color: var(--turquesa);
+  color: var(--turquesa);
+}
+
+.controles {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  background: var(--papel);
+  border-top: 1px solid var(--linha);
+}
+
+.ligar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-3);
+  width: 100%;
+  min-height: 4rem;
+  padding: var(--e-3) var(--e-6);
+  border: 3px solid var(--turquesa);
+  border-radius: var(--raio-botao);
+  background: var(--turquesa);
+  color: var(--branco);
+  font-size: var(--t-1);
+  font-weight: var(--peso-rotulo);
+  cursor: pointer;
+}
+
+.ligar:hover:not([aria-disabled="true"]) {
+  background: var(--turquesa-escura);
+  border-color: var(--turquesa-escura);
+}
+
+.ligar[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Gravando: o botão vira Parar, em Anil com anel de luz (também com o mouse em cima). */
+.ligar[data-estado="ligada"],
+.ligar[data-estado="ligada"]:hover {
+  background: var(--anil);
+  border-color: var(--anil);
+  box-shadow: 0 0 0 4px var(--lume);
+}
+
+.ligar:focus-visible {
+  outline: 3px solid var(--anil);
+  outline-offset: 4px;
+}
+
+.ligar[data-estado="ligada"]:focus-visible {
+  outline-color: var(--lume);
+}
+
+.estado {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: 1.75rem;
+  margin: 0;
+  font-weight: var(--peso-rotulo);
+  text-align: center;
+}
+
+.estado[data-tipo="erro"] {
+  color: var(--sinal);
+}
+
+.ponto {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--sinal);
+}
+
+.privacidade,
+.creditos {
+  margin: 0;
+  color: var(--grafite);
+  font-size: 0.9rem;
+}
+
+/* Celular: botão fixo no rodapé (alcance do polegar); o conteúdo não fica escondido atrás dele. */
+@media (max-width: 1099px) {
+  .sinalizar {
+    padding-bottom: 9rem;
+  }
+
+  .controles {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+  }
+}
+
+/* Tela larga: palco à esquerda, ocupando a altura; textos à direita. */
+@media (min-width: 1100px) {
+  .sinalizar {
+    grid-template-columns: minmax(0, 2.2fr) minmax(16rem, 1fr);
+    grid-template-areas:
+      "palco textos"
+      "controles textos"
+      "privacidade textos"
+      "creditos creditos";
+    align-items: start;
+  }
+
+  .palco {
+    grid-area: palco;
+    aspect-ratio: auto;
+    height: 70vh;
+    max-height: none;
+  }
+
+  .textos {
+    grid-area: textos;
+    padding-top: var(--e-4);
+  }
+
+  .controles {
+    grid-area: controles;
+    border-top: 0;
+    padding: 0;
+  }
+
+  .ligar {
+    width: auto;
+    min-width: 16rem;
+  }
+
+  .privacidade {
+    grid-area: privacidade;
+    text-align: center;
+  }
+
+  .creditos {
+    grid-area: creditos;
+  }
+}
+
+.acoes {
+  display: flex;
+  gap: var(--e-4);
+  align-items: center;
+}
+
+/* A imagem da câmera: espelhada, como num espelho, para a pessoa se orientar. */
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  background: var(--grafite);
+}
+
+.palco[data-ligada="nao"] .video {
+  visibility: hidden;
+}
+
+.semCamera {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--e-5);
+  text-align: center;
+}
+
+/* Pontos sobre o vídeo: mesmo enquadramento e mesmo espelho do <video>. */
+.pontos {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  pointer-events: none;
+}
+
+.opcao {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  cursor: pointer;
+}
+
+/* Diagnóstico (temporário, até produção). */
+.painel {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--e-1) var(--e-3);
+  margin: var(--e-5) 0 0;
+  font-size: var(--t-0);
+  color: var(--grafite);
+}
+
+.painel dt {
+  font-weight: var(--peso-rotulo);
+}
+
+.painel dd {
+  margin: 0;
+}
+
+/* Tela larga: o quadro um pouco mais baixo e os controles numa linha, para caberem sem rolar. */
+@media (min-width: 1100px) {
+  .palco {
+    height: 60vh;
+  }
+
+  .controles {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}

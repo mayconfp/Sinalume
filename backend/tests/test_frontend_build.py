@@ -13,6 +13,8 @@ from fastapi import Request
 from scripts import run_api, run_player
 from src.core.config import ConfigError, validate_critical_secrets
 from src.main import create_app
+from src.ml import safe_load
+from src.web import frontend
 from src.web.frontend import APP_ROUTES, FrontendBuildError
 from tests.conftest import make_settings
 
@@ -33,6 +35,25 @@ def write_build(root, index: str = INDEX, extra: dict[str, bytes] | None = None)
     for name, content in files.items():
         (root / "assets" / name).write_bytes(content)
     return root
+
+
+MEDIAPIPE_FALSO = {"hand_landmarker.task": b"mao", "pose_landmarker_lite.task": b"pose", "face_landmarker.task": b"rosto"}
+
+
+@pytest.fixture(autouse=True)
+def mediapipe_falso(tmp_path, monkeypatch):
+    """Os .task do MediaPipe falsos, com manifesto próprio (o CI do backend não baixa os reais)."""
+    pasta = tmp_path / "mediapipe"
+    pasta.mkdir()
+    linhas = []
+    for name, content in MEDIAPIPE_FALSO.items():
+        (pasta / name).write_bytes(content)
+        linhas.append(f"{safe_load.sha256_file(pasta / name)} *{name}")
+    manifesto = tmp_path / "mediapipe.sha256"
+    manifesto.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    monkeypatch.setattr(frontend, "MEDIAPIPE_MANIFEST", manifesto)
+    monkeypatch.setenv("MEDIAPIPE_MODEL_DIR", str(pasta))
+    return pasta
 
 
 @pytest.fixture
@@ -72,9 +93,9 @@ async def test_rotas_do_app_com_csp_e_nonce(web, route):
         f"frame-src {PLAYER_ORIGIN}",
         "form-action 'none'",
         "frame-ancestors 'none'",
-        "worker-src 'none'",
+        "worker-src 'self'",
         "require-trusted-types-for 'script'",
-        "trusted-types 'none'",
+        "trusted-types signs-worker",
         "object-src 'none'",
         "base-uri 'none'",
     ):
@@ -262,3 +283,81 @@ async def test_build_real_do_front_e_servido_pela_api():
 async def test_head_nas_rotas_do_app_e_nos_assets(web):
     assert (await web.head("/falar")).status_code == 200
     assert (await web.head("/assets/index-abc123.js")).status_code == 200
+
+
+# --- sinais: worker do MediaPipe, .wasm e .task (docs/machine-learning.md) --------------------------------
+
+
+@pytest.fixture
+async def web_sinais(tmp_path):
+    extra = {"signs-worker-AbC123xy.js": b"self.onmessage=null", "vision_wasm_module_internal-Zz99Yy88.wasm": b"wasm"}
+    root = write_build(tmp_path / "dist-sinais", extra=extra)
+    app = create_app(make_settings(FRONTEND_DIST_DIR=root, PLAYER_ORIGIN=PLAYER_ORIGIN))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost:8000") as client:
+        yield client
+
+
+async def test_so_o_worker_dos_sinais_tem_wasm_unsafe_eval(web_sinais):
+    worker = await web_sinais.get("/assets/signs-worker-AbC123xy.js")
+    assert worker.status_code == 200
+    csp = worker.headers["content-security-policy"]
+    assert csp == frontend.worker_csp()
+    assert "'wasm-unsafe-eval'" in csp and "'unsafe-eval'" not in csp and "unsafe-inline" not in csp
+    assert "connect-src 'self'" in csp and "default-src 'none'" in csp
+    outro = await web_sinais.get("/assets/index-abc123.js")
+    assert "wasm-unsafe-eval" not in outro.headers["content-security-policy"]
+    pagina = await web_sinais.get("/falar")
+    assert "wasm-unsafe-eval" not in pagina.headers["content-security-policy"]
+
+
+@pytest.mark.parametrize("name", ["signs-worker-.js", "signs-worker-AbC123xy.js.map", "x-signs-worker-AbC123xy.js"])
+def test_so_o_nome_do_worker_ganha_o_csp_dele(name):
+    assert not frontend.SIGNS_WORKER.fullmatch(name)
+
+
+async def test_wasm_servido_com_o_mime_certo(web_sinais):
+    r = await web_sinais.get("/assets/vision_wasm_module_internal-Zz99Yy88.wasm")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/wasm"
+
+
+async def test_task_do_mediapipe_pelo_sha256(web_sinais, mediapipe_falso):
+    digest = safe_load.sha256_file(mediapipe_falso / "hand_landmarker.task")
+    r = await web_sinais.get(f"/assets/mediapipe/{digest}/hand_landmarker.task")
+    assert r.status_code == 200
+    assert r.content == MEDIAPIPE_FALSO["hand_landmarker.task"]
+    assert r.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/assets/mediapipe/{d}/outro.task",  # nome fora do manifesto
+        "/assets/mediapipe/" + "0" * 64 + "/hand_landmarker.task",  # SHA-256 errado
+        "/assets/mediapipe/{d}/..%2F..%2F.env",  # path traversal
+        "/assets/mediapipe/{d}/pose_landmarker_lite.task",  # SHA-256 de outro arquivo
+    ],
+)
+async def test_task_fora_do_manifesto_404(web_sinais, mediapipe_falso, path):
+    digest = safe_load.sha256_file(mediapipe_falso / "hand_landmarker.task")
+    r = await web_sinais.get(path.format(d=digest))
+    assert r.status_code == 404
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_task_adulterado_impede_o_startup(tmp_path, mediapipe_falso):
+    (mediapipe_falso / "face_landmarker.task").write_bytes(b"adulterado")
+    with pytest.raises(FrontendBuildError, match="MediaPipe"):
+        create_app(make_settings(FRONTEND_DIST_DIR=write_build(tmp_path / "d2"), PLAYER_ORIGIN=PLAYER_ORIGIN))
+
+
+def test_manifesto_do_mediapipe_igual_ao_do_treino():
+    """Os .task do navegador são os mesmos do treino (training/checksums/mediapipe.sha256)."""
+    treino = {}
+    for line in (FRONTEND_DIR.parent / "training" / "checksums" / "mediapipe.sha256").read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            digest, _size, name, _url = line.split("  ")
+            treino[name] = digest
+    # O caminho direto: o fixture automático troca frontend.MEDIAPIPE_MANIFEST pelo falso
+    assert safe_load.read_manifest(safe_load.CHECKSUMS_DIR / "mediapipe-tasks.sha256") == treino

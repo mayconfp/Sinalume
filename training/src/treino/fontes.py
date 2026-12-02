@@ -62,6 +62,12 @@ FONTES = {
         "https://github.com/hukenovs/slovo",
         "pre-treino",
     ),
+    "popsign": Fonte(
+        "PopSign ASL v1.0 (Georgia Tech e DPAN)",
+        "CC-BY-4.0",
+        "https://signdata.cc.gatech.edu/view/datasets/popsign_v1_0/",
+        "pre-treino",
+    ),
 }
 
 AVISO_SLOVO = (

@@ -5,3 +5,6 @@
 # Windows gravaria CRLF, e cada senha da lista de senhas comuns ficaria com "\r" no fim.
 backend/src/util/data/*.txt text eol=lf
 *.sha256 text eol=lf
+
+# Fixtures do signs/ com SHA-256 conferido nos testes: bytes exatos, sem conversão de fim de linha.
+backend/tests/fixtures/signs/** -text

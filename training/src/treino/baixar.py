@@ -6,11 +6,13 @@ Só biblioteca padrão: o download pode rodar antes das dependências de treino 
 import contextlib
 import hashlib
 import os
+import shutil
 import sys
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -151,6 +153,91 @@ def _fetch(item: Item, opener, log, sleep) -> bool:
     ok_marker.write_text("conferido\n", encoding="utf-8")
     return True
 
+
+# Download em partes (plano 2 do PopSign): o servidor limita cada conexão, então um arquivo grande é
+# baixado em até CONEXOES_MAX trechos ao mesmo tempo. O teto é fixo para não sobrecarregar o servidor.
+CONEXOES_MAX = 4
+PARTES_MIN_BYTES = 64 * 1024**2
+"""Abaixo disso, uma conexão só."""
+
+
+class RangeIgnorado(RuntimeError):
+    """O servidor não respondeu o trecho pedido (sem 206): o download em partes não é possível."""
+
+
+def _abrir_trecho(url: str, inicio: int, fim: int):
+    """Abre os bytes `inicio` a `fim` (inclusive) de `url`."""
+    if not url.startswith("https://"):
+        raise ValueError(f"só HTTPS: {url}")  # o urlopen abaixo só recebe https
+    headers = {"User-Agent": USER_AGENT, "Range": f"bytes={inicio}-{fim}"}
+    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60)  # nosec B310
+
+
+def _baixar_trecho(url: str, path: Path, inicio: int, fim: int, abrir, log, sleep) -> None:
+    """Baixa um trecho para `path`, retomando de onde parou a cada falha de rede."""
+    n = fim - inicio + 1
+    for attempt in range(1, RETRIES + 1):
+        feito = path.stat().st_size if path.exists() else 0
+        if feito > n:
+            path.unlink()
+            feito = 0
+        if feito == n:
+            return
+        try:
+            with abrir(url, inicio + feito, fim) as resp:
+                if getattr(resp, "status", None) != 206:
+                    raise RangeIgnorado(f"{path.name}: o servidor ignorou o Range")
+                with path.open("ab") as out:
+                    while block := resp.read(CHUNK):
+                        if feito + len(block) > n:
+                            raise RangeIgnorado(f"{path.name}: o servidor mandou mais que o trecho pedido")
+                        out.write(block)
+                        feito += len(block)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            log(f"  {path.name}: falha na tentativa {attempt} ({type(exc).__name__}); retomando")
+            sleep(min(60, 2**attempt))
+    if not path.exists() or path.stat().st_size != n:
+        raise RuntimeError(f"{path.name}: trecho incompleto depois de {RETRIES} tentativas")
+
+
+def fetch_partes(
+    item: Item, conexoes: int = CONEXOES_MAX, abrir=_abrir_trecho, log=print, sleep=time.sleep
+) -> bool:
+    """Como `fetch`, mas em até `conexoes` trechos ao mesmo tempo (nunca mais que CONEXOES_MAX). O arquivo
+    só é aceito inteiro e com o hash conferido. Devolve True se baixou, False se já estava conferido."""
+    conexoes = max(1, min(conexoes, CONEXOES_MAX))
+    if conexoes == 1 or item.size < PARTES_MIN_BYTES:
+        return fetch(item, opener=lambda url, start: abrir(url, start, item.size - 1), log=log, sleep=sleep)
+    item.dest.parent.mkdir(parents=True, exist_ok=True)
+    with trava(item.dest.with_name(item.dest.name + ".lock")):
+        ok_marker = item.dest.with_name(item.dest.name + ".ok")
+        if item.dest.exists() and ok_marker.exists():
+            return False
+        passo = -(-item.size // conexoes)
+        trechos = [
+            (item.dest.with_name(f"{item.dest.name}.part{k}"), a, min(a + passo, item.size) - 1)
+            for k, a in enumerate(range(0, item.size, passo))
+        ]
+        with ThreadPoolExecutor(max_workers=len(trechos)) as pool:
+            futuros = [pool.submit(_baixar_trecho, item.url, p, a, b, abrir, log, sleep) for p, a, b in trechos]
+            for f in futuros:
+                f.result()  # a primeira falha para tudo
+        part = item.dest.with_name(item.dest.name + ".part")
+        with part.open("wb") as out:
+            for p, _, _ in trechos:
+                with p.open("rb") as src:
+                    shutil.copyfileobj(src, out, CHUNK)
+        for p, _, _ in trechos:
+            p.unlink()
+        if part.stat().st_size != item.size:
+            part.unlink()
+            raise RuntimeError(f"{item.dest.name}: tamanho final diferente do publicado")
+        if not item.check(part):
+            part.unlink()
+            raise HashMismatch(f"{item.dest.name}: hash não confere com o publicado; arquivo apagado")
+        part.replace(item.dest)
+        ok_marker.write_text("conferido\n", encoding="utf-8")
+        return True
 
 def fetch_all(items: list[Item], log=print) -> None:
     total = len(items)

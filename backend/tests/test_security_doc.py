@@ -11,7 +11,7 @@ import pytest
 from src.core.config import Settings
 from src.main import api_csp, docs_csp
 from src.player_server.app import player_csp
-from src.web.frontend import app_csp
+from src.web.frontend import app_csp, worker_csp
 from tests.test_frontend_build import dist, web  # noqa: F401 (fixtures)
 from tests.test_player_server import fake_player, player  # noqa: F401 (fixtures)
 
@@ -22,6 +22,7 @@ NPMRC = ROOT / "frontend" / ".npmrc"
 BACKEND_SRC = ROOT / "backend" / "src"
 
 PLAYER_EXCEPTION = "**Exceção do `unsafe-eval`, só no player do avatar.**"
+WORKER_EXCEPTION = "**Exceção do `wasm-unsafe-eval`, só no worker dos sinais.**"
 PENDING_TITLE = "## Pendências conhecidas"
 
 
@@ -47,6 +48,12 @@ def check_player_exception(text: str) -> None:
     assert "docs/adr/004-avatar-vlibras-em-origem-isolada.md" in text
 
 
+def check_worker_exception(text: str) -> None:
+    assert WORKER_EXCEPTION in text, "a exceção do wasm-unsafe-eval do worker sumiu do security.md"
+    assert f"`{worker_csp()}`" in " ".join(text.split()), "o CSP do worker no security.md não bate com o código"
+    assert "docs/machine-learning.md" in text
+
+
 def check_pending(name: str, listed: bool, implemented: bool) -> None:
     """Falha se a pendência foi feita e continua na lista, ou se saiu da lista sem ter sido feita."""
     if implemented:
@@ -66,6 +73,18 @@ def test_csp_da_api_do_app_e_do_docs_sem_unsafe():
 def test_unsafe_eval_so_no_player_e_documentado():
     assert "'unsafe-eval'" in player_csp("n", "http://localhost:8000")
     check_player_exception(doc())
+
+
+def test_wasm_unsafe_eval_so_no_worker_e_documentado():
+    csp = worker_csp()
+    assert "'wasm-unsafe-eval'" in csp and "'unsafe-eval'" not in csp and "unsafe-inline" not in csp
+    assert "wasm-unsafe-eval" not in app_csp("n", "http://localhost:8001")
+    check_worker_exception(doc())
+
+
+def test_o_teste_da_excecao_do_worker_detecta_o_documento_sem_ela():
+    with pytest.raises(AssertionError, match="wasm-unsafe-eval"):
+        check_worker_exception(doc().replace(WORKER_EXCEPTION, ""))
 
 
 def test_o_teste_da_excecao_detecta_o_documento_sem_ela():

@@ -129,6 +129,10 @@ class Settings(BaseSettings):
     SPEECH_MAX_TEXT_CHARS: int = Field(default=2_000, ge=100, le=10_000)
     SPEECH_TIMEOUT_SECONDS: float = Field(default=30.0, ge=1.0, le=300.0)
     SPEECH_RATE_LIMIT: str = Field(default="10/minute", max_length=64)
+    # Sinais (docs/machine-learning.md): uma requisição por sinal recortado na câmera
+    SIGNS_RATE_LIMIT: str = Field(default="2/second", max_length=64)
+    SIGNS_HOURLY_LIMIT: str = Field(default="600/hour", max_length=64)
+    SIGNS_TIMEOUT_SECONDS: float = Field(default=5.0, ge=0.5, le=60.0)
 
     # gloss/ (texto → glosa)
     GLOSS_MAX_CHARS: int = Field(default=500, ge=10, le=GLOSS_MAX_CHARS_LIMIT)
@@ -137,6 +141,9 @@ class Settings(BaseSettings):
     GLOSS_DEFAULT_MODE: Literal["regras", "neural"] = "regras"
     WHISPER_MODEL_DIR: Path = BACKEND_DIR / "models" / "whisper-small"
     VLIBRAS_MODEL_DIR: Path = BACKEND_DIR / "models" / "vlibras-v1.3.4"
+    SIGNS_MODEL_DIR: Path = BACKEND_DIR / "models" / "signs"
+    # Modelos do MediaPipe (.task) servidos ao navegador junto com o build (src/web/frontend.py)
+    MEDIAPIPE_MODEL_DIR: Path = BACKEND_DIR / "models" / "mediapipe"
 
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod
@@ -203,6 +210,8 @@ class Settings(BaseSettings):
         "AUTH_MFA_RATE_LIMIT",
         "SPEECH_RATE_LIMIT",
         "GLOSS_RATE_LIMIT",
+        "SIGNS_RATE_LIMIT",
+        "SIGNS_HOURLY_LIMIT",
     )
     @classmethod
     def _check_rate_limit(cls, value: str) -> str:

@@ -48,6 +48,13 @@ PLAYER_REPO = "spbgovbr-vlibras/vlibras-player-webjs"
 PLAYER_COMMIT = "5389767f8dcb915e6cd1a768095bfefa825c3d14"
 PLAYER_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-player-webjs-5389767.sha256"
 PLAYER_DEST = MODELS_DIR / "vlibras-player-webjs-5389767"
+# Os mesmos .task do treino (training/checksums/mediapipe.sha256), servidos ao navegador (docs/machine-learning.md).
+MEDIAPIPE_DEST = MODELS_DIR / "mediapipe"
+MEDIAPIPE_URLS = {
+    "hand_landmarker.task": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+    "pose_landmarker_lite.task": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+    "face_landmarker.task": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+}
 
 _POINTER = re.compile(r"oid sha256:([0-9a-f]{64})\s+size (\d+)")
 _FORBIDDEN = set('<>:"|?*\\') | {chr(c) for c in range(32)}
@@ -231,6 +238,27 @@ def player_fetcher(names: list[str], staging: Path) -> dict[str, str]:
     return failures
 
 
+def mediapipe_fetcher(names: list[str], staging: Path) -> dict[str, str]:
+    """Os .task do MediaPipe (Apache-2.0) das URLs fixas, versão 1. O SHA-256 é conferido por sync_files."""
+    import httpx
+
+    failures = {}
+    with httpx.Client(timeout=120, follow_redirects=False) as client:
+        for name in names:
+            url = MEDIAPIPE_URLS.get(name)
+            if url is None:
+                failures[name] = "sem URL fixada"
+                continue
+            try:
+                response = client.get(url)
+                response.raise_for_status()
+            except httpx.HTTPError as exc:
+                failures[name] = f"download falhou ({type(exc).__name__})"
+                continue
+            (staging / name).write_bytes(response.content)
+    return failures
+
+
 def bundle_pointers() -> dict[str, tuple[str, int]]:
     """Ponteiros LFS de WEBGL/BR no commit fixado: nome -> (sha256, tamanho)."""
     with _TempDir() as tmp:
@@ -398,6 +426,14 @@ def run_player(seed_root: Path | None) -> Report:
     return report
 
 
+def run_mediapipe(seed_root: Path | None) -> Report:
+    from src.web.frontend import MEDIAPIPE_MANIFEST
+
+    expected = safe_load.read_manifest(MEDIAPIPE_MANIFEST)
+    return sync_files("MediaPipe (.task)", MEDIAPIPE_DEST, expected, mediapipe_fetcher,
+                      _seed(seed_root, MEDIAPIPE_DEST), 30_000_000)
+
+
 def _seed(seed_root: Path | None, dest: Path) -> Path | None:
     if seed_root is None:
         return None
@@ -443,7 +479,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="baixa o modelo neural (padrão: VLIBRAS_NEURAL_ENABLED)")
     parser.add_argument("--seed-from", type=Path, default=None,
                         help="pasta local de onde copiar arquivos que batam com o checksum")
-    parser.add_argument("--only", choices=["whisper", "tagger", "neural", "bundles", "player"], action="append",
+    parser.add_argument("--only", choices=["whisper", "tagger", "neural", "bundles", "player", "mediapipe"], action="append",
                         help="baixa só os itens indicados (ex.: --only player no CI, sem os 0,7 GB de modelos)")
     args = parser.parse_args(argv)
 
@@ -487,6 +523,8 @@ def main(argv: list[str] | None = None) -> int:
         reports.append(_guard("Bundles WEBGL/BR", lambda: run_bundles(seed_root)))
     if wanted("player"):
         reports.append(_guard("Player VLibras (build Unity)", lambda: run_player(seed_root)))
+    if wanted("mediapipe"):
+        reports.append(_guard("MediaPipe (.task)", lambda: run_mediapipe(seed_root)))
 
     print_summary(reports)
     return 0 if all(r.ok for r in reports) else 1

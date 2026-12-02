@@ -30,12 +30,19 @@ function definirOrigemDoPlayer(origem: string | null) {
 }
 
 async function abrirFalar() {
+  const escutar = vi.spyOn(window, "addEventListener");
   render(
     <MemoryRouter initialEntries={["/falar"]}>
       <App />
     </MemoryRouter>,
   );
-  return screen.findByTitle("Avatar sinalizando em Libras");
+  const iframe = await screen.findByTitle("Avatar sinalizando em Libras");
+  // O app só escuta o player depois do efeito; uma mensagem antes disso se perderia (teste instável).
+  await waitFor(() => {
+    expect(escutar).toHaveBeenCalledWith("message", expect.any(Function));
+  });
+  escutar.mockRestore();
+  return iframe;
 }
 
 /** Mensagem como se viesse do player (origem e janela do iframe). */

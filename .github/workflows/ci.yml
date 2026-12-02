@@ -228,12 +228,13 @@ jobs:
           uv sync --frozen
           uv run --frozen alembic upgrade head
 
-      # Só o build do player (13,8 MB, conferido por SHA-256); os sinais e os modelos (0,7 GB) não são
-      # baixados: a voz é simulada nos testes e um sinal ausente vira 404 (o player soletra).
-      - name: Build do player
+      # Só o build do player (13,8 MB) e os .task do MediaPipe (17,4 MB), conferidos por SHA-256; os sinais
+      # e os modelos (0,7 GB) não são baixados: a voz é simulada nos testes e um sinal ausente vira 404
+      # (o player soletra).
+      - name: Build do player e modelos do MediaPipe
         working-directory: backend
         run: |
-          uv run --frozen python -m scripts.fetch_models --only player
+          uv run --frozen python -m scripts.fetch_models --only player --only mediapipe
           mkdir -p models/vlibras-bundles-2018.3.1/BR
 
       - name: Front (instalar e build)

@@ -105,6 +105,7 @@ export function Falar() {
     <Layout
       acoes={
         <span className={styles.acoes}>
+          <Link to={ROTAS.sinalizar}>Sinalizar</Link>
           <Link to={ROTAS.seguranca}>Segurança</Link>
           <Botao secundario icone="sair" onClick={() => void sairDaConta()}>
             Sair

@@ -72,7 +72,7 @@ export default defineConfig({
   projects: [
     {
       name: "seguranca",
-      testMatch: ["seguranca.spec.mjs", "acessibilidade.spec.mjs"],
+      testMatch: ["seguranca.spec.mjs", "acessibilidade.spec.mjs", "sinais.spec.mjs"],
       use: { launchOptions: { args: [...microfoneFalso, ...webgl] } },
     },
     {

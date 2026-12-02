@@ -1,0 +1,45 @@
+{
+ "formato": "sinalume-signs",
+ "versao": 1,
+ "classes": [
+  "AZUL",
+  "CASA",
+  "OI",
+  "_NENHUM"
+ ],
+ "nenhum": "_NENHUM",
+ "peso_rosto": 0.3,
+ "limite": 0.4,
+ "n_quadros": 32,
+ "versao_extrator": 4,
+ "versao_normalizacao": 3,
+ "versao_rosto": 2,
+ "modelos_mediapipe": {},
+ "semente": 0,
+ "origem": {
+  "maos": "fixture",
+  "rosto": "fixture",
+  "configuracao": "fusao-0.3"
+ },
+ "perfil": "fixture",
+ "licencas": [],
+ "ao_vivo": {
+  "fim_repouso_s": 0.4,
+  "folga_s": 0.3,
+  "max_s": 4.0
+ },
+ "arquitetura": {
+  "maos": {
+   "oculto": 6,
+   "camadas": 2,
+   "n_classes": 4,
+   "n_atributos": 101
+  },
+  "rosto": {
+   "oculto": 6,
+   "camadas": 2,
+   "n_classes": 4,
+   "n_atributos": 178
+  }
+ }
+}

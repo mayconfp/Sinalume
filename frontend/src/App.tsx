@@ -7,6 +7,7 @@ import { Creditos } from "./screens/Creditos";
 import { Entrar } from "./screens/Entrar";
 import { Falar } from "./screens/Falar";
 import { Seguranca } from "./screens/Seguranca";
+import { Sinalizar } from "./screens/Sinalizar";
 import { Termos } from "./screens/Termos";
 import { VerificarEmail } from "./screens/VerificarEmail";
 import { RotaProtegida } from "./sessao/RotaProtegida";
@@ -29,6 +30,14 @@ export function App() {
             element={
               <RotaProtegida>
                 <Falar />
+              </RotaProtegida>
+            }
+          />
+          <Route
+            path={ROTAS.sinalizar}
+            element={
+              <RotaProtegida>
+                <Sinalizar />
               </RotaProtegida>
             }
           />

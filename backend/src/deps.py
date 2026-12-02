@@ -34,6 +34,7 @@ from src.module.auth.security import (
 )
 from src.module.auth.service import AuthContext, AuthService, RequestInfo
 from src.module.gloss.service import GlossService
+from src.module.signs.service import SignsService
 from src.module.speech.service import SpeechService
 from src.util.crypto import Crypto
 from src.util.email import EmailSender
@@ -134,6 +135,15 @@ def get_speech_service(
 
 
 SpeechServiceDep = Annotated[SpeechService, Depends(get_speech_service)]
+
+
+def get_signs_service(
+    request: Request, settings: SettingsDep, models: ModelsDep, executor: MLExecutorDep, limiter: RateLimiterDep
+) -> SignsService:
+    return SignsService(settings=settings, models=models, executor=executor, limiter=limiter, ip=client_ip(request))
+
+
+SignsServiceDep = Annotated[SignsService, Depends(get_signs_service)]
 
 
 async def get_current_user(request: Request, settings: SettingsDep, kv: KeyValueDep) -> AuthContext:
