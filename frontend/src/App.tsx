@@ -8,6 +8,7 @@ import { Entrar } from "./screens/Entrar";
 import { Falar } from "./screens/Falar";
 import { Seguranca } from "./screens/Seguranca";
 import { Sinalizar } from "./screens/Sinalizar";
+import { Sobre } from "./screens/Sobre";
 import { Termos } from "./screens/Termos";
 import { VerificarEmail } from "./screens/VerificarEmail";
 import { RotaProtegida } from "./sessao/RotaProtegida";
@@ -51,6 +52,7 @@ export function App() {
           />
           <Route path={ROTAS.termos} element={<Termos />} />
           <Route path={ROTAS.creditos} element={<Creditos />} />
+          <Route path={ROTAS.sobre} element={<Sobre />} />
           <Route path={ROTAS.esqueciSenha} element={<Aviso titulo="Esqueci a senha" mensagem={AVISO_SENHA} />} />
           <Route path={ROTAS.redefinirSenha} element={<Aviso titulo="Redefinir senha" mensagem={AVISO_SENHA} />} />
           <Route path="*" element={<Aviso titulo="Página não encontrada" mensagem="Este endereço não existe no Sinalume." />} />

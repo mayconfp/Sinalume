@@ -157,9 +157,9 @@ describe("Cadastro", () => {
   it("exige e-mail, senha de 12+, termos e maioridade, sem chamar a API", async () => {
     const { chamadas } = fakeFetch({ "/auth/me": { status: 401 }, "/auth/refresh": { status: 401 } });
     renderAt("/cadastro");
-    expect(await screen.findByLabelText("Senha", { exact: false })).toHaveAttribute("autocomplete", "new-password");
+    expect(await screen.findByLabelText("Senha", { exact: false, selector: "input" })).toHaveAttribute("autocomplete", "new-password");
     await userEvent.type(screen.getByLabelText("E-mail"), "pessoa@exemplo.com");
-    await userEvent.type(screen.getByLabelText("Senha", { exact: false }), "curta");
+    await userEvent.type(screen.getByLabelText("Senha", { exact: false, selector: "input" }), "curta");
     await userEvent.click(screen.getByRole("button", { name: "Criar conta" }));
     expect(screen.getByText("Use 12 caracteres ou mais.")).toBeInTheDocument();
     expect(screen.getByText("Aceite os termos de uso para criar a conta.")).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe("Cadastro", () => {
     });
     renderAt("/cadastro");
     await userEvent.type(await screen.findByLabelText("E-mail"), "pessoa@exemplo.com");
-    await userEvent.type(screen.getByLabelText("Senha", { exact: false }), "cavalo-correto-bateria-grampo");
+    await userEvent.type(screen.getByLabelText("Senha", { exact: false, selector: "input" }), "cavalo-correto-bateria-grampo");
     await userEvent.click(screen.getByRole("checkbox", { name: /termos de uso/ }));
     await userEvent.click(screen.getByRole("checkbox", { name: /18 anos/ }));
     await userEvent.click(screen.getByRole("button", { name: "Criar conta" }));

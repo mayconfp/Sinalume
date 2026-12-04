@@ -28,3 +28,8 @@
   background: var(--branco);
   max-width: 60ch;
 }
+
+/* Coluna de leitura dentro da casca do app (formulários e textos). */
+.coluna {
+  max-width: 34rem;
+}

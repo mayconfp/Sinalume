@@ -35,6 +35,7 @@ APP_ROUTES = (
     "/sinalizar",
     "/termos",
     "/creditos",
+    "/sobre",
     "/esqueci-a-senha",
     "/redefinir-senha",
     "/conta/seguranca",

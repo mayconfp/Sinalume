@@ -9,15 +9,110 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--e-4);
-  padding: var(--e-4) clamp(var(--e-4), 4vw, var(--e-7));
+  padding: var(--e-5) clamp(var(--e-4), 4vw, var(--e-7));
 }
 
 .conteudo {
   flex: 1;
-  padding: 0 clamp(var(--e-4), 4vw, var(--e-7)) var(--e-6);
+  padding: var(--e-4) clamp(var(--e-4), 4vw, var(--e-7)) var(--e-7);
+  outline: none;
 }
 
 .estreito {
   width: 100%;
-  max-width: 28rem;
+  max-width: 30rem;
+}
+
+/* Telas de conta: painel anil da marca e o formulário. Celular primeiro: o painel vira uma faixa. */
+.conta {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.painel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  padding: var(--e-5) var(--e-4);
+  background: var(--anil);
+  color: var(--branco);
+}
+
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+/* O lume da marca: um único brilho atrás do selo. */
+.selo svg {
+  border-radius: 14px;
+  box-shadow: 0 0 40px 2px rgb(255 200 61 / 0.35);
+}
+
+.mensagem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+}
+
+.nome {
+  font-size: var(--t-2);
+  font-weight: var(--peso-marca);
+  letter-spacing: -0.015em;
+}
+
+.slogan {
+  margin: 0;
+  font-size: var(--t-2);
+  font-weight: var(--peso-marca);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  max-width: 14ch;
+}
+
+.legenda {
+  display: none;
+  margin: 0;
+  color: var(--anil-claro);
+}
+
+.formulario {
+  display: flex;
+  justify-content: center;
+  padding: var(--e-6) var(--e-4) var(--e-7);
+  outline: none;
+}
+
+@media (min-width: 960px) {
+  .conta {
+    grid-template-rows: none;
+    grid-template-columns: minmax(22rem, 5fr) 7fr;
+  }
+
+  .painel {
+    justify-content: space-between;
+    padding: var(--e-7) clamp(var(--e-6), 5vw, 5rem);
+    min-height: 100vh;
+    position: sticky;
+    top: 0;
+  }
+
+  .slogan {
+    font-size: clamp(var(--t-4), 4.4vw, 4.2rem);
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+    max-width: 11ch;
+  }
+
+  .legenda {
+    display: block;
+    font-size: var(--t-1);
+  }
+
+  .formulario {
+    align-items: center;
+    padding: var(--e-7) clamp(var(--e-6), 6vw, 6rem);
+  }
 }

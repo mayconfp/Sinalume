@@ -4,7 +4,6 @@
  * localStorage, sessionStorage ou console, e somem ao sair da tela.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
 
 import {
   ativarMfa,
@@ -17,12 +16,11 @@ import {
   type EstadoMfa,
 } from "../api/auth";
 import { mensagemDeErro } from "../api/mensagens";
-import { ROTAS } from "../routes";
 import { useSessao } from "../sessao/Sessao";
 import { Botao } from "../ui/Botao";
 import { Campo } from "../ui/Campo";
 import form from "../ui/Formulario.module.css";
-import { Layout } from "../ui/Layout";
+import { AppLayout } from "../ui/AppLayout";
 import { QrCode } from "../ui/QrCode";
 import { Status } from "../ui/Status";
 import texto from "../ui/Texto.module.css";
@@ -343,11 +341,12 @@ export function Seguranca() {
   }
 
   return (
-    <Layout estreito acoes={<Link to={ROTAS.falar}>Voltar</Link>}>
-      <h1 className={texto.titulo}>Verificação em duas etapas</h1>
-      {aviso ? <Status tipo="sucesso">{aviso}</Status> : null}
-      {conteudo}
-      {erro ? <Status tipo="erro">{erro}</Status> : null}
-    </Layout>
+    <AppLayout titulo="Verificação em duas etapas">
+      <div className={texto.coluna}>
+        {aviso ? <Status tipo="sucesso">{aviso}</Status> : null}
+        {conteudo}
+        {erro ? <Status tipo="erro">{erro}</Status> : null}
+      </div>
+    </AppLayout>
   );
 }

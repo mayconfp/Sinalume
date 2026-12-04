@@ -11,6 +11,7 @@ export const ROTAS = {
   sinalizar: "/sinalizar",
   termos: "/termos",
   creditos: "/creditos",
+  sobre: "/sobre",
   esqueciSenha: "/esqueci-a-senha",
   redefinirSenha: "/redefinir-senha",
   seguranca: "/conta/seguranca",

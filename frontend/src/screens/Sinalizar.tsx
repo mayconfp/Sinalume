@@ -4,15 +4,12 @@
  * vai para o servidor, que não guarda nada. Os sinais ficam só no estado desta tela.
  */
 import { useState } from "react";
-import { Link } from "react-router";
 
 import { mensagemDeErro } from "../api/mensagens";
-import { ROTAS } from "../routes";
-import { useSessao } from "../sessao/Sessao";
 import { useSinais, type ErroCamera } from "../signs/useSinais";
 import { Botao } from "../ui/Botao";
 import { Icone } from "../ui/icons";
-import { Layout } from "../ui/Layout";
+import { AppLayout } from "../ui/AppLayout";
 import styles from "./Sinalizar.module.css";
 
 const ERROS: Record<ErroCamera, string> = {
@@ -25,7 +22,6 @@ const ERROS: Record<ErroCamera, string> = {
 };
 
 export function Sinalizar() {
-  const { sairDaConta } = useSessao();
   const [mostrarPontos, setMostrarPontos] = useState(true);
   const { video, tela, estado: camera, erro, deteccao, aviso, sinais, ultimo, painel, ligar, desligar, limpar } = useSinais();
   const ligada = camera === "ligada";
@@ -43,30 +39,49 @@ export function Sinalizar() {
   else if (deteccao !== null && !deteccao.maos) estado = { tipo: "ligada", texto: "Câmera ligada. Faça um sinal" };
   else estado = { tipo: "ligada", texto: "Câmera ligada. Reconhecendo" };
 
-  return (
-    <Layout
-      acoes={
-        <span className={styles.acoes}>
-          <Link to={ROTAS.falar}>Falar</Link>
-          <Link to={ROTAS.seguranca}>Segurança</Link>
-          <Botao secundario icone="sair" onClick={() => void sairDaConta()}>
-            Sair
-          </Botao>
-        </span>
-      }
-    >
-      <h1 className="visualmente-oculto">Sinalizar</h1>
-      <div className={styles.sinalizar}>
-        <figure className={styles.palco} data-ligada={ativa ? "sim" : "nao"}>
-          {/* Só a pessoa se vê; nenhum quadro é gravado. Sem áudio. */}
-          <video ref={video} className={styles.video} muted playsInline aria-label="Imagem da sua câmera" />
-          {/* Pontos de mãos e corpo (temporário, até produção). Do rosto, nada é desenhado. */}
-          <canvas ref={tela} className={styles.pontos} hidden={!mostrarPontos} aria-hidden="true" />
-          {!ativa && <p className={styles.semCamera}>A câmera está desligada.</p>}
-        </figure>
+  // O lume (docs/architecture.md): acende na margem Libras enquanto há mãos sinalizando.
+  const sinalizando = ligada && deteccao !== null && deteccao.maos;
 
-        <section className={styles.textos} aria-label="Sinais reconhecidos">
-          <h2 className={styles.rotulo}>Sinais reconhecidos</h2>
+  return (
+    <AppLayout titulo="Sinalizar">
+      <div className={styles.sinalizar}>
+        <section className={styles.margem} data-ativa={sinalizando ? "sim" : "nao"} aria-labelledby="lado-libras">
+          <h2 id="lado-libras" className={styles.lado}>
+            Libras
+          </h2>
+          <figure className={styles.palco} data-ligada={ativa ? "sim" : "nao"}>
+            {/* Só a pessoa se vê; nenhum quadro é gravado. Sem áudio. */}
+            <video ref={video} className={styles.video} muted playsInline aria-label="Imagem da sua câmera" />
+            {/* Pontos de mãos e corpo (temporário, até produção). Do rosto, nada é desenhado. */}
+            <canvas ref={tela} className={styles.pontos} hidden={!mostrarPontos} aria-hidden="true" />
+            {!ativa && <p className={styles.semCamera}>A câmera está desligada.</p>}
+          </figure>
+
+          <div className={styles.controles}>
+            <button
+              type="button"
+              className={styles.ligar}
+              data-estado={ativa ? "ligada" : "desligada"}
+              aria-disabled={camera === "pedindo" ? true : undefined}
+              onClick={() => {
+                if (ativa) desligar();
+                else void ligar();
+              }}
+            >
+              <Icone nome={ativa ? "parar" : "camera"} />
+              <span>{ativa ? "Desligar câmera" : "Ligar câmera"}</span>
+            </button>
+            <p className={styles.estado} data-tipo={estado.tipo} role="status" aria-live="polite">
+              {ligada ? <span className={styles.ponto} aria-hidden="true" /> : <Icone nome={estado.tipo === "erro" ? "alerta" : "info"} />}
+              <span>{estado.texto}</span>
+            </p>
+          </div>
+        </section>
+
+        <section className={styles.margem} aria-labelledby="lado-sinais">
+          <h2 id="lado-sinais" className={styles.lado}>
+            Sinais reconhecidos
+          </h2>
           {sinais.length > 0 ? (
             <ol className={styles.sinais}>
               {sinais.map((sinal, indice) => (
@@ -78,6 +93,23 @@ export function Sinalizar() {
             <p className={styles.vazio}>Os sinais aparecem aqui.</p>
           )}
           {ultimo !== null && ultimo.sinal === null && <p className={styles.vazio}>O último gesto não foi reconhecido.</p>}
+
+          <div className={styles.opcoes}>
+            <Botao secundario onClick={limpar}>
+              Limpar
+            </Botao>
+            <label className={styles.opcao}>
+              <input
+                type="checkbox"
+                checked={mostrarPontos}
+                onChange={(evento) => {
+                  setMostrarPontos(evento.target.checked);
+                }}
+              />
+              Mostrar pontos
+            </label>
+          </div>
+
           {/* Diagnóstico (temporário, até produção). Os ângulos só aparecem aqui; nada é guardado nem enviado. */}
           {painel !== null && (
             <dl className={styles.painel} aria-label="Diagnóstico">
@@ -99,44 +131,7 @@ export function Sinalizar() {
           )}
         </section>
 
-        <div className={styles.controles}>
-          <button
-            type="button"
-            className={styles.ligar}
-            data-estado={ativa ? "ligada" : "desligada"}
-            aria-disabled={camera === "pedindo" ? true : undefined}
-            onClick={() => {
-              if (ativa) desligar();
-              else void ligar();
-            }}
-          >
-            <Icone nome={ativa ? "parar" : "gravar"} />
-            <span>{ativa ? "Desligar câmera" : "Ligar câmera"}</span>
-          </button>
-          <Botao secundario onClick={limpar}>
-            Limpar
-          </Botao>
-          <label className={styles.opcao}>
-            <input
-              type="checkbox"
-              checked={mostrarPontos}
-              onChange={(evento) => {
-                setMostrarPontos(evento.target.checked);
-              }}
-            />
-            Mostrar pontos
-          </label>
-          <p className={styles.estado} data-tipo={estado.tipo} role="status" aria-live="polite">
-            {ligada ? <span className={styles.ponto} aria-hidden="true" /> : <Icone nome={estado.tipo === "erro" ? "alerta" : "info"} />}
-            <span>{estado.texto}</span>
-          </p>
-        </div>
-
-        <p className={styles.privacidade}>
-          A imagem da câmera fica no seu aparelho. Só números das mãos, do corpo e da expressão facial vão para o
-          servidor, que não guarda nada. <Link to={ROTAS.termos}>Termos</Link>
-        </p>
       </div>
-    </Layout>
+    </AppLayout>
   );
 }

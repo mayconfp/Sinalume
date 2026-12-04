@@ -1,0 +1,146 @@
+/* Casca do app (docs/architecture.md). Celular primeiro: abas fixas embaixo. */
+.app {
+  min-height: 100vh;
+}
+
+.trilho {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 6;
+  display: flex;
+  align-items: stretch;
+  background: var(--branco);
+  border-top: 1px solid var(--linha-suave);
+  padding: var(--e-1) var(--e-2) calc(var(--e-1) + env(safe-area-inset-bottom));
+}
+
+.marca {
+  display: none;
+}
+
+.itens {
+  display: flex;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itens li {
+  flex: 1;
+  display: flex;
+}
+
+.item,
+.sair {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 3.5rem;
+  padding: var(--e-1) var(--e-2);
+  border: 0;
+  border-radius: var(--raio-botao);
+  background: transparent;
+  color: var(--grafite);
+  font-size: 0.75rem;
+  font-weight: var(--peso-rotulo);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item svg,
+.sair svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.item:hover,
+.sair:hover {
+  color: var(--anil);
+}
+
+/* Item ativo: fundo, cor e peso; nunca só a cor. */
+.item[aria-current="page"] {
+  background: var(--turquesa-clara);
+  color: var(--anil);
+}
+
+.item[aria-current="page"] svg {
+  color: var(--turquesa);
+}
+
+.conteudo {
+  padding: var(--e-5) var(--e-4) 6rem;
+  outline: none;
+}
+
+.titulo {
+  font-size: var(--t-3);
+  font-weight: var(--peso-marca);
+  margin-bottom: var(--e-5);
+}
+
+/* Desktop: o trilho vira uma coluna discreta à esquerda, que não disputa com a conversa. */
+@media (min-width: 960px) {
+  .trilho {
+    inset: 0 auto 0 0;
+    width: var(--trilho);
+    flex-direction: column;
+    gap: var(--e-5);
+    padding: var(--e-5) var(--e-4);
+    border-top: 0;
+    border-right: 1px solid var(--linha-suave);
+  }
+
+  .marca {
+    display: flex;
+    align-items: center;
+    gap: var(--e-3);
+    padding: 0 var(--e-2);
+  }
+
+  .nome {
+    font-size: var(--t-1);
+    font-weight: var(--peso-marca);
+    letter-spacing: -0.015em;
+  }
+
+  .itens {
+    flex: 1;
+    flex-direction: column;
+    gap: var(--e-1);
+  }
+
+  .itens li {
+    flex: none;
+  }
+
+  .item,
+  .sair {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--e-3);
+    min-height: var(--alvo-minimo);
+    padding: var(--e-2) var(--e-3);
+    font-size: var(--t-0);
+  }
+
+  .item svg,
+  .sair svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .conteudo {
+    margin-left: var(--trilho);
+    padding: var(--e-6) clamp(var(--e-5), 4vw, var(--e-7)) var(--e-6);
+  }
+
+  .titulo {
+    font-size: var(--t-4);
+  }
+}

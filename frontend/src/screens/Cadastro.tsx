@@ -55,7 +55,7 @@ export function Cadastro() {
 
   if (enviado) {
     return (
-      <Layout estreito>
+      <Layout variante="conta">
         <h1 className={texto.titulo}>Confirme o seu e-mail</h1>
         <Status tipo="sucesso">Enviamos um link para o seu e-mail. Abra o link para confirmar a conta.</Status>
         <p className={form.rodape}>
@@ -66,7 +66,7 @@ export function Cadastro() {
   }
 
   return (
-    <Layout estreito>
+    <Layout variante="conta">
       <h1 className={texto.titulo}>Criar conta</h1>
       <form className={form.formulario} method="post" noValidate onSubmit={(evento) => {
           evento.preventDefault();

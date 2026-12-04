@@ -10,6 +10,10 @@
   --grafite: #4a5568; /* texto secundário (6,9:1 sobre Papel) */
   --branco: #ffffff;
   --linha: #c9d2de; /* bordas de campos (com o rótulo sempre visível) */
+  --nevoa: #f5f7fa; /* fundo do app (design v2) */
+  --linha-suave: #dfe5ec; /* divisórias calmas entre áreas (só decorativas) */
+  --turquesa-clara: #e3f2f3; /* fundo do item ativo da navegação (Anil sobre ela 13,9:1) */
+  --anil-claro: #c8d3ea; /* texto secundário sobre Anil (10,6:1) */
 
   /* Tipografia: uma família, escala 1,25 a partir de 18 px */
   --fonte: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
@@ -34,7 +38,17 @@
   /* Raios por hierarquia: o palco é o elemento principal */
   --raio-palco: 1.25rem;
   --raio-botao: 0.75rem;
-  --raio-campo: 0.5rem;
+  --raio-campo: 0.75rem;
+  --raio-pilula: 999px;
+
+  /* Uma única sombra, só no palco (o elemento principal) */
+  --sombra-palco: 0 1px 2px rgb(20 33 61 / 0.06), 0 12px 32px -12px rgb(20 33 61 / 0.18);
+
+  /* O lume: o halo de quem está falando agora (o único movimento automático) */
+  --halo: 0 0 0 3px var(--lume), 0 0 0 9px rgb(255 200 61 / 0.28);
+  --tempo-halo: 240ms;
+
+  --trilho: 15rem; /* largura da navegação lateral no desktop */
 
   --alvo-minimo: 2.75rem; /* 44 px (WCAG 2.5.8) */
 }

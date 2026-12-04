@@ -97,3 +97,34 @@
 .rodape {
   margin-top: var(--e-5);
 }
+
+/* Senha com o botão Mostrar: o botão fica dentro da borda do campo, à direita. */
+.comBotao {
+  position: relative;
+  display: flex;
+}
+
+.comBotao .entrada {
+  flex: 1;
+  min-width: 0;
+  padding-right: 7.5rem;
+}
+
+.revelar {
+  position: absolute;
+  inset: 0.25rem 0.25rem 0.25rem auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  padding: 0 var(--e-3);
+  border: 0;
+  border-radius: calc(var(--raio-campo) - 0.25rem);
+  background: transparent;
+  color: var(--turquesa);
+  font-weight: var(--peso-rotulo);
+  cursor: pointer;
+}
+
+.revelar:hover {
+  background: var(--turquesa-clara);
+}

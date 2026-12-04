@@ -46,7 +46,7 @@ export function VerificarEmail() {
   }, []);
 
   return (
-    <Layout estreito>
+    <Layout variante="conta">
       <h1 className={texto.titulo}>Confirmar e-mail</h1>
       {estado.tipo === "confirmando" ? <Status tipo="carregando">Confirmando o seu e-mail</Status> : null}
       {estado.tipo === "confirmado" ? (

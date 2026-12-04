@@ -83,7 +83,7 @@ export function Entrar() {
 
   if (etapa === "codigo") {
     return (
-      <Layout estreito>
+      <Layout variante="conta">
         <h1 className={texto.titulo}>Verificação em duas etapas</h1>
         <p>
           {recuperacao
@@ -149,7 +149,7 @@ export function Entrar() {
   }
 
   return (
-    <Layout estreito>
+    <Layout variante="conta">
       <h1 className={texto.titulo}>Entrar</h1>
       <form className={form.formulario} method="post" noValidate onSubmit={(evento) => {
           evento.preventDefault();

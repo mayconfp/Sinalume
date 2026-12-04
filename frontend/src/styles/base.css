@@ -16,7 +16,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--papel);
+  background: var(--nevoa);
   color: var(--anil);
   font-family: var(--fonte);
   font-weight: var(--peso-corpo);
@@ -28,6 +28,7 @@ h2,
 h3 {
   line-height: 1.15;
   margin: 0;
+  letter-spacing: -0.015em;
 }
 
 a {
@@ -86,8 +87,43 @@ input {
 
 /* Celular: a tela Falar tem uma barra fixa no rodapé; ao rolar até um elemento com foco, ele nunca
    fica escondido atrás dela (WCAG 2.4.11). */
-@media (max-width: 1099px) {
+@media (max-width: 959px) {
   html {
-    scroll-padding-bottom: 9rem;
+    scroll-padding-bottom: 13rem;
+  }
+}
+
+/* Troca de tela (<ViewTransition> do React, docs/architecture.md): o conteúdo que sai esmaece e o novo
+   entra subindo um pouco. O menu (name="trilho") fica parado. A página inteira (root) não anima. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-old(.sair-tela) {
+  animation: 120ms ease-in both sair-tela;
+}
+
+::view-transition-new(.entrar-tela) {
+  animation: 260ms cubic-bezier(0.2, 0.7, 0.2, 1) 60ms both entrar-tela;
+}
+
+@keyframes sair-tela {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes entrar-tela {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(.sair-tela),
+  ::view-transition-new(.entrar-tela) {
+    animation: none;
   }
 }

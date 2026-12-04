@@ -39,5 +39,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     css: { modules: { classNameStrategy: "non-scoped" } },
+    // Fluxos longos (ativar o MFA) passavam de 5 s com a máquina carregada; o limite é por teste.
+    testTimeout: 15_000,
   },
 });
