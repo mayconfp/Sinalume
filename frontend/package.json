@@ -15,6 +15,7 @@
     "test:e2e": "playwright test --project seguranca",
     "check:lockfile": "node scripts/check-lockfile.mjs",
     "check:audit": "node scripts/audit-check.mjs",
+    "test:e2e:visual": "npm run build && playwright test --project visual",
     "test:e2e:voz": "playwright test --project voz"
   },
   "dependencies": {

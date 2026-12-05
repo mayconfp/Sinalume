@@ -9,8 +9,8 @@ import { Icone, type NomeIcone } from "./icons";
 import { SeloSinalume } from "./Marca";
 
 /**
- * Casca das telas de quem entrou (docs/architecture.md): trilho à esquerda no desktop, abas
- * embaixo no celular. Só aparecem as telas que existem: nada de link para tela que ainda não foi feita.
+ * Casca das telas de quem entrou (docs/architecture.md): abas embaixo no celular em pé, trilho
+ * fino só com ícones no tablet e no celular deitado, trilho com nomes no computador. Só aparecem as telas que existem: nada de link para tela que ainda não foi feita.
  */
 const ITENS: readonly { rota: string; nome: string; icone: NomeIcone }[] = [
   { rota: ROTAS.falar, nome: "Falar", icone: "gravar" },
@@ -23,10 +23,12 @@ const ITENS: readonly { rota: string; nome: string; icone: NomeIcone }[] = [
 interface AppLayoutProps {
   /** Título da tela, visível no topo do conteúdo. */
   titulo: string;
+  /** Só para o leitor de tela (na sala da chamada, a altura vai para o vídeo). */
+  tituloOculto?: boolean;
   children: ReactNode;
 }
 
-export function AppLayout({ titulo, children }: AppLayoutProps) {
+export function AppLayout({ titulo, tituloOculto = false, children }: AppLayoutProps) {
   const { sairDaConta } = useSessao();
   return (
     <div className={styles.app}>
@@ -45,21 +47,21 @@ export function AppLayout({ titulo, children }: AppLayoutProps) {
               <li key={item.rota}>
                 <NavLink to={item.rota} className={cx(styles.item)}>
                   <Icone nome={item.icone} />
-                  <span>{item.nome}</span>
+                  <span className={styles.rotulo}>{item.nome}</span>
                 </NavLink>
               </li>
             ))}
           </ul>
           <button type="button" className={styles.sair} onClick={() => void sairDaConta()}>
             <Icone nome="sair" />
-            <span>Sair</span>
+            <span className={styles.rotulo}>Sair</span>
           </button>
         </nav>
       </ViewTransition>
       <main id="conteudo" tabIndex={-1} className={styles.conteudo}>
         <ViewTransition enter="entrar-tela" exit="sair-tela" default="none">
           <div>
-            <h1 className={styles.titulo}>{titulo}</h1>
+            <h1 className={cx(styles.titulo, tituloOculto && "visualmente-oculto")}>{titulo}</h1>
             {children}
           </div>
         </ViewTransition>

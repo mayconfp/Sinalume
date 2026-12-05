@@ -21,6 +21,8 @@ export type Chamada = z.infer<typeof Chamada>;
 export const Convite = z.object({
   url: z.url({ protocol: /^https?$/ }).max(512),
   expires_at: z.string().max(64),
+  // O mesmo link em QR, como no MFA (api/auth.ts): versão 1 (21) a 40 (177).
+  qr: z.array(z.string().regex(/^[01]{21,177}$/)).min(21).max(177),
 });
 export type Convite = z.infer<typeof Convite>;
 

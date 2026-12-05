@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cx } from "./cx";
 import styles from "./Layout.module.css";
-import { Marca, SeloSinalume } from "./Marca";
+import { Marca, MaosConversa, SeloSinalume } from "./Marca";
 
 interface LayoutProps {
   children: ReactNode;
@@ -29,6 +29,9 @@ export function Layout({ children, acoes, estreito = false, variante = "texto" }
             <SeloSinalume tamanho={56} />
             <span className={styles.nome}>Sinalume</span>
           </span>
+          <div className={styles.ilustracao}>
+            <MaosConversa />
+          </div>
           <div className={styles.mensagem}>
             <p className={styles.slogan}>A comunicação não tem barreiras.</p>
             <p className={styles.legenda}>Português e Libras, numa conversa só.</p>

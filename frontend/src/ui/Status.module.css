@@ -12,11 +12,11 @@
 }
 
 .erro {
-  color: var(--sinal);
+  color: var(--alerta);
 }
 
 .sucesso {
-  color: var(--turquesa);
+  color: var(--acao);
 }
 
 .carregando svg {

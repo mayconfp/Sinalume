@@ -12,8 +12,8 @@
   gap: var(--e-3);
   min-width: 0;
   padding: var(--e-5);
-  background: var(--branco);
-  border: 1px solid var(--linha-suave);
+  background: var(--superficie);
+  border: 1px solid var(--borda-suave);
   border-radius: var(--raio-palco);
   transition: box-shadow var(--tempo-halo) ease-out, border-color var(--tempo-halo) ease-out;
 }
@@ -29,7 +29,7 @@
 }
 
 .vazio {
-  color: var(--grafite);
+  color: var(--texto-2);
   margin: 0;
 }
 
@@ -38,7 +38,7 @@
   position: relative;
   margin: 0;
   border-radius: calc(var(--raio-palco) - 0.25rem);
-  background: var(--anil);
+  background: var(--palco);
   box-shadow: var(--sombra-palco);
   overflow: hidden;
   aspect-ratio: 4 / 5;
@@ -46,14 +46,15 @@
   width: 100%;
 }
 
-/* A imagem da câmera: espelhada, como num espelho, para a pessoa se orientar. */
+/* A imagem da câmera: espelhada, como num espelho, para a pessoa se orientar. Inteira (contain), como o
+   reconhecimento a vê: cortar o quadro esconderia as mãos que saem pela borda. */
 .video {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   transform: scaleX(-1);
-  background: var(--anil);
+  background: var(--palco);
 }
 
 .palco[data-ligada="nao"] .video {
@@ -68,7 +69,7 @@
   margin: 0;
   padding: var(--e-5);
   text-align: center;
-  color: var(--branco);
+  color: var(--palco-texto);
 }
 
 /* Pontos sobre o vídeo: mesmo enquadramento e mesmo espelho do <video>. */
@@ -77,7 +78,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain; /* o canvas tem o tamanho do vídeo: o mesmo encaixe alinha os pontos */
   transform: scaleX(-1);
   pointer-events: none;
 }
@@ -97,15 +98,15 @@
 
 .sinais li {
   padding: var(--e-1) var(--e-3);
-  border: 2px solid var(--linha);
+  border: 2px solid var(--borda);
   border-radius: var(--raio-pilula);
 }
 
 /* O sinal mais novo: preenchido (forma) e em turquesa (cor). */
 .sinais li:last-child {
-  background: var(--turquesa);
-  border-color: var(--turquesa);
-  color: var(--branco);
+  background: var(--acao);
+  border-color: var(--acao);
+  color: var(--acao-texto);
 }
 
 .controles {
@@ -114,14 +115,17 @@
   align-items: center;
   gap: var(--e-2);
   padding: var(--e-3) var(--e-4);
-  background: var(--nevoa);
-  border-top: 1px solid var(--linha-suave);
+  background: var(--fundo);
+  border-top: 1px solid var(--borda-suave);
   position: fixed;
-  inset: auto 0 calc(4rem + env(safe-area-inset-bottom));
+  /* acima das abas no celular; ao lado do trilho fino no tablet em pé (variáveis da casca, AppLayout) */
+  inset: auto 0 var(--abas, 0px) var(--margem-trilho, 0px);
+  padding-bottom: calc(var(--e-3) + var(--folga-inferior, 0px));
   z-index: 5;
 }
 
 .ligar {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -129,18 +133,18 @@
   width: 100%;
   min-height: 3.5rem;
   padding: var(--e-3) var(--e-6);
-  border: 3px solid var(--turquesa);
+  border: 3px solid var(--acao);
   border-radius: var(--raio-pilula);
-  background: var(--turquesa);
-  color: var(--branco);
+  background: var(--acao);
+  color: var(--acao-texto);
   font-size: var(--t-1);
   font-weight: var(--peso-rotulo);
   cursor: pointer;
 }
 
 .ligar:hover:not([aria-disabled="true"]) {
-  background: var(--turquesa-escura);
-  border-color: var(--turquesa-escura);
+  background: var(--acao-forte);
+  border-color: var(--acao-forte);
 }
 
 .ligar[aria-disabled="true"] {
@@ -151,14 +155,32 @@
 /* Câmera ligada: o botão vira Desligar, em Anil com anel de luz. */
 .ligar[data-estado="ligada"],
 .ligar[data-estado="ligada"]:hover {
-  background: var(--anil);
-  border-color: var(--anil);
+  background: var(--palco);
+  border-color: var(--palco);
   box-shadow: 0 0 0 4px var(--lume);
 }
 
 .ligar:focus-visible {
-  outline: 3px solid var(--anil);
+  outline: 3px solid var(--foco);
   outline-offset: 4px;
+}
+
+.ligar[data-estado="ligada"]::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  border: 2px solid var(--lume);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: pulsar-anel 1.6s ease-in-out infinite;
+}
+
+/* Anel que pulsa devagar enquanto a captura está ligada: só opacidade (barato e sem deslocar nada).
+   Desligado com movimento reduzido; o texto do estado e o ponto continuam dizendo que está ligado. */
+@keyframes pulsar-anel {
+  50% {
+    opacity: 0.25;
+  }
 }
 
 .ligar[data-estado="ligada"]:focus-visible {
@@ -176,7 +198,7 @@
 }
 
 .estado[data-tipo="erro"] {
-  color: var(--sinal);
+  color: var(--alerta);
 }
 
 .ponto {
@@ -184,7 +206,7 @@
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 50%;
-  background: var(--sinal);
+  background: var(--alerta);
 }
 
 .opcoes {
@@ -206,7 +228,7 @@
 .opcao input {
   width: 1.25rem;
   height: 1.25rem;
-  accent-color: var(--turquesa);
+  accent-color: var(--acao);
 }
 
 /* Diagnóstico (temporário, até produção). */
@@ -216,9 +238,9 @@
   gap: var(--e-1) var(--e-3);
   margin: auto 0 0;
   padding-top: var(--e-4);
-  border-top: 1px solid var(--linha-suave);
+  border-top: 1px solid var(--borda-suave);
   font-size: 0.9rem;
-  color: var(--grafite);
+  color: var(--texto-2);
 }
 
 .painel dt {
@@ -231,8 +253,8 @@
 
 
 
-/* Desktop: as duas margens lado a lado; o botão fica dentro da margem Libras. */
-@media (min-width: 960px) {
+/* Com espaço (820 px ou mais) ou com o celular deitado: as duas margens lado a lado; o botão fica dentro da margem Libras. */
+@media (min-width: 820px), (max-height: 499px) and (orientation: landscape) {
   .sinalizar {
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     align-items: stretch;
@@ -270,9 +292,54 @@
 
 }
 
+/* Celular deitado: pouca altura. A ação volta a ser uma barra fixa embaixo, em linha (botão e estado lado
+   a lado), e o palco cabe acima dela sem rolar. */
+@media (max-height: 499px) and (orientation: landscape) {
+  .sinalizar {
+    padding-bottom: 5.5rem;
+  }
+
+  .margem {
+    padding: var(--e-3) var(--e-4);
+  }
+
+  .palco {
+    max-height: calc(100dvh - 10rem);
+  }
+
+  .controles {
+    position: fixed;
+    inset: auto 0 0 var(--margem-trilho, 0px);
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--e-4);
+    margin-top: 0;
+    padding: var(--e-2) calc(var(--e-4) + env(safe-area-inset-right)) calc(var(--e-2) + env(safe-area-inset-bottom))
+      var(--e-4);
+    background: var(--fundo);
+    border-top: 1px solid var(--borda-suave);
+  }
+
+  .ligar {
+    width: auto;
+    min-width: 14rem;
+    min-height: var(--alvo-minimo);
+  }
+
+  .estado {
+    text-align: left;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .margem {
     transition: none;
+  }
+
+  .ligar[data-estado="ligada"]::after {
+    animation: none;
   }
 }
 
@@ -285,14 +352,16 @@
   margin: 0 0 var(--e-1);
   font-size: var(--t-0);
   font-weight: var(--peso-rotulo);
-  color: var(--grafite);
+  color: var(--texto-2);
 }
 
+/* A frase traduzida é o "título" da conversa (docs/architecture.md). */
 .textoFrase {
   margin: 0;
-  font-size: var(--t-3);
+  font-size: var(--t-frase);
   font-weight: var(--peso-marca);
-  line-height: 1.3;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 

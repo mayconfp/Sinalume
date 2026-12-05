@@ -1,27 +1,57 @@
-/* Tokens do Sinalume (docs/architecture.md). Contrastes conferidos no plano. */
+/*
+ * Tokens do Sinalume (docs/architecture.md). Contrastes e tempos conferidos em scripts/design.test.mjs.
+ *
+ * Duas camadas:
+ * - a paleta (cores com nome), que não muda;
+ * - os papéis (--fundo, --texto, --acao...), que mudam com o tema do aparelho.
+ * Os CSS das telas usam só os papéis. O palco (vídeo, avatar) é sempre escuro, nos dois temas.
+ */
 :root {
-  /* Paleta */
-  --anil: #14213d; /* texto, moldura do palco, contorno de foco (14,7:1 sobre Papel) */
-  --papel: #f3f6fa; /* fundo frio */
-  --turquesa: #00707a; /* ação principal e links (branco sobre ela 5,8:1) */
-  --turquesa-escura: #005961; /* hover/ativo da ação principal */
-  --lume: #ffc83d; /* a luz: borda do palco e foco sobre Anil. Nunca texto sobre claro */
-  --sinal: #b3261e; /* gravando e erro (6,0:1 sobre Papel) */
-  --grafite: #4a5568; /* texto secundário (6,9:1 sobre Papel) */
-  --branco: #ffffff;
-  --linha: #c9d2de; /* bordas de campos (com o rótulo sempre visível) */
-  --nevoa: #f5f7fa; /* fundo do app (design v2) */
-  --linha-suave: #dfe5ec; /* divisórias calmas entre áreas (só decorativas) */
-  --turquesa-clara: #e3f2f3; /* fundo do item ativo da navegação (Anil sobre ela 13,9:1) */
-  --anil-claro: #c8d3ea; /* texto secundário sobre Anil (10,6:1) */
+  color-scheme: light dark;
 
-  /* Tipografia: uma família, escala 1,25 a partir de 18 px */
+  /* Paleta */
+  --anil: #14213d;
+  --anil-noite: #0e1830;
+  --anil-claro: #c8d3ea; /* texto secundário sobre o palco (10,6:1) */
+  --turquesa: #00707a;
+  --turquesa-escura: #005961;
+  --turquesa-luz: #4fc3cb;
+  --lume: #ffc83d; /* a luz de quem tem a vez; nunca texto sobre claro */
+  --sinal: #b3261e;
+  --sinal-luz: #ff8a80;
+  --branco: #ffffff;
+  --papel: #f3f6fa; /* a mão do selo da marca (igual nos dois temas) */
+
+  /* Papéis: tema claro (padrão) */
+  --fundo: #f5f7fa;
+  --superficie: #ffffff;
+  --superficie-funda: #f3f6fa; /* áreas rebaixadas: campo de link, legenda, barra de ação */
+  --texto: var(--anil);
+  --texto-2: #4a5568; /* 7,5:1 sobre a superfície */
+  --borda: #7a879c; /* borda de campo: 3,4:1 (WCAG 1.4.11) */
+  --borda-suave: #dfe5ec; /* divisórias decorativas */
+  --acao: var(--turquesa);
+  --acao-forte: var(--turquesa-escura);
+  --acao-texto: var(--branco);
+  --acao-suave: #e3f2f3; /* item ativo da navegação */
+  --alerta: var(--sinal);
+  --alerta-texto: var(--branco);
+  --foco: var(--anil);
+  --palco: var(--anil);
+  --palco-texto: var(--branco);
+  --vidro: rgb(14 24 48 / 0.72); /* fundo do que fica sobre o vídeo (barra, avisos, legendas) */
+  --vidro-borda: rgb(255 255 255 / 0.55); /* contorno do próprio vídeo sobre o palco */
+  --vidro-toque: rgb(255 255 255 / 0.1); /* botão sobre o vídeo com o mouse em cima */
+  --lume-suave: rgb(255 200 61 / 0.35); /* o brilho do lume em volta do próprio vídeo */
+
+  /* Tipografia: uma família; escala fluida (cresce com a tela, sem pular num ponto de quebra) */
   --fonte: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
   --t-0: 1rem;
-  --t-1: 1.25rem;
-  --t-2: 1.5625rem;
-  --t-3: 1.953rem;
-  --t-4: 2.441rem;
+  --t-1: clamp(1.125rem, 1.05rem + 0.35vw, 1.25rem);
+  --t-2: clamp(1.3rem, 1.15rem + 0.6vw, 1.5625rem);
+  --t-3: clamp(1.6rem, 1.35rem + 1vw, 1.953rem);
+  --t-4: clamp(1.95rem, 1.5rem + 1.8vw, 2.441rem);
+  --t-frase: clamp(1.95rem, 1.4rem + 2.4vw, 3.05rem); /* a frase traduzida, o "título" da conversa */
   --peso-corpo: 400;
   --peso-rotulo: 650;
   --peso-marca: 800;
@@ -41,14 +71,51 @@
   --raio-campo: 0.75rem;
   --raio-pilula: 999px;
 
-  /* Uma única sombra, só no palco (o elemento principal) */
-  --sombra-palco: 0 1px 2px rgb(20 33 61 / 0.06), 0 12px 32px -12px rgb(20 33 61 / 0.18);
+  /* Profundidade: sombra só no que está acima de outra coisa (palco, barra flutuante, gaveta) */
+  --sombra-palco: 0 1px 2px rgb(14 24 48 / 0.08), 0 18px 40px -16px rgb(14 24 48 / 0.35);
+  --sombra-flutuante: 0 8px 24px -8px rgb(0 0 0 / 0.45);
 
-  /* O lume: o halo de quem está falando agora (o único movimento automático) */
-  --halo: 0 0 0 3px var(--lume), 0 0 0 9px rgb(255 200 61 / 0.28);
+  /* O lume: o halo de quem tem a vez (o único movimento automático) */
+  --halo: 0 0 0 3px var(--lume), 0 0 0 9px rgb(255 200 61 / 0.28), 0 0 48px 4px rgb(255 200 61 / 0.18);
+
+  /* Movimento: curto e com propósito (nenhum passa de 300 ms; ver scripts/design.test.mjs) */
+  --tempo-curto: 160ms;
+  --tempo-medio: 220ms;
   --tempo-halo: 240ms;
+  --curva: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  --trilho: 15rem; /* largura da navegação lateral no desktop */
+  --trilho: 15rem; /* navegação lateral no computador */
+  --trilho-fino: 4.5rem; /* navegação lateral só com ícones (tablet, celular deitado) */
 
   --alvo-minimo: 2.75rem; /* 44 px (WCAG 2.5.8) */
+}
+
+/* Toque: alvos de 48 px. */
+@media (pointer: coarse) {
+  :root {
+    --alvo-minimo: 3rem;
+  }
+}
+
+/* Tema escuro: segue o aparelho. Só os papéis mudam. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: var(--anil-noite);
+    --superficie: #16223d;
+    --superficie-funda: #111b33;
+    --texto: #eef2f8;
+    --texto-2: #b4c0d6;
+    --borda: #7486a8;
+    --borda-suave: #26365a;
+    --acao: var(--turquesa-luz);
+    --acao-forte: #86dbe0;
+    --acao-texto: var(--anil-noite);
+    --acao-suave: #173c4c;
+    --alerta: var(--sinal-luz);
+    --alerta-texto: var(--anil-noite);
+    --foco: var(--lume);
+    --palco: #0a1226;
+    --palco-texto: #eef2f8;
+    --sombra-palco: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -16px rgb(0 0 0 / 0.6);
+  }
 }

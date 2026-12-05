@@ -15,6 +15,7 @@ from sqlalchemy import text
 
 from src.core.config import ConfigError, validate_critical_secrets
 from src.module.rooms.livekit import LiveKitGateway
+from src.util.qr import qr_matrix
 from tests.conftest import make_client, make_settings, requires_db
 
 LK_URL = "wss://lk.sinalume.test"
@@ -152,9 +153,12 @@ async def test_criar_convidar_aceitar_token_e_encerrar(host, guest, rooms_app, o
 
     invite_response = await post(host, f"/rooms/{call_id}/invites")
     body = invite_response.json()
-    assert set(body) == {"url", "expires_at"}
+    assert set(body) == {"url", "expires_at", "qr"}
     token = token_of(body["url"])
     assert len(token) == 43
+    # O QR é o mesmo link do convite, como matriz quadrada de "0"/"1".
+    assert body["qr"] == qr_matrix(body["url"])
+    assert all(len(row) == len(body["qr"]) and set(row) <= {"0", "1"} for row in body["qr"])
 
     accepted = await post(guest, "/rooms/invites/accept", {"token": token})
     assert accepted.json() == {"call_id": call_id}

@@ -5,8 +5,11 @@
  * - Aba oculta: câmera e microfone param (a track é parada, não só silenciada) e a conexão fica.
  *   Ao voltar, a pessoa religa com um toque.
  * - O LiveKit não escreve no console nem no storage (logs em "silent", sem persistir o nível).
+ * - A vez (o lume, docs/architecture.md): quem o detector de fala do LiveKit aponta ou quem mandou legenda
+ *   há pouco. Conexão fraca e reconexão viram estados com texto na tela.
  */
 import {
+  ConnectionQuality,
   DisconnectReason,
   getLogger,
   LoggerNames,
@@ -37,6 +40,15 @@ export function silenciarLiveKit(): void {
 
 export type EstadoSala = "fora" | "conectando" | "na_sala" | "encerrada" | "erro";
 export type ErroSala = "permissao" | "conexao" | null;
+/** Quem tem a vez: o lume acende no palco (a outra pessoa) ou no próprio vídeo (você). */
+export type Vez = "voce" | "outro" | null;
+/** O que ligar ao entrar (escolhido no camarim). */
+export interface AoEntrar {
+  camera: boolean;
+  microfone: boolean;
+}
+/** Uma legenda dá a vez a quem a mandou por este tempo. */
+export const VEZ_DA_LEGENDA_MS = 4000;
 
 export function criarSala(): Room {
   return new Room({
@@ -69,11 +81,21 @@ export function useSala() {
   const [videoDoOutro, setVideoDoOutro] = useState(false);
   const [pausadaPelaAba, setPausadaPelaAba] = useState(false);
   const [legendas, setLegendas] = useState<ItemLegenda[]>([]);
+  const [vezDaFala, setVezDaFala] = useState<Vez>(null);
+  const [vezDaLegenda, setVezDaLegenda] = useState<Vez>(null);
+  const relogioDaVez = useRef<number | undefined>(undefined);
+  const [conexaoFraca, setConexaoFraca] = useState(false);
+  const [reconectando, setReconectando] = useState(false);
 
   const anotar = useCallback((de: ItemLegenda["de"], legenda: Legenda) => {
     proximoId += 1;
     const item: ItemLegenda = { ...legenda, de, id: proximoId };
     setLegendas((atuais) => [...atuais, item].slice(-MAX_LEGENDAS));
+    setVezDaLegenda(de);
+    window.clearTimeout(relogioDaVez.current);
+    relogioDaVez.current = window.setTimeout(() => {
+      setVezDaLegenda(null);
+    }, VEZ_DA_LEGENDA_MS);
   }, []);
 
   const atualizarLocais = useCallback((room: Room) => {
@@ -89,7 +111,7 @@ export function useSala() {
   }, []);
 
   const entrar = useCallback(
-    async (acesso: TokenSala) => {
+    async (acesso: TokenSala, ligar: AoEntrar = { camera: true, microfone: true }) => {
       if (sala.current) return;
       silenciarLiveKit();
       setErro(null);
@@ -98,6 +120,13 @@ export function useSala() {
       sala.current = room;
       const atualizarOutro = () => {
         setOutroPresente(room.remoteParticipants.size > 0);
+      };
+      // Quem está com a conexão fraca (você ou a outra pessoa), por identidade.
+      const fracas = new Set<string>();
+      const atualizarQualidade = (qualidade: ConnectionQuality, participante: Participant) => {
+        if (qualidade === ConnectionQuality.Poor || qualidade === ConnectionQuality.Lost) fracas.add(participante.identity);
+        else fracas.delete(participante.identity);
+        setConexaoFraca(fracas.size > 0);
       };
       room
         .on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
@@ -133,10 +162,24 @@ export function useSala() {
           const legenda = decodificarLegenda(dados, topico);
           if (legenda !== null) anotar("outro", legenda);
         })
+        .on(RoomEvent.ActiveSpeakersChanged, (falantes: Participant[]) => {
+          const eu = room.localParticipant.identity;
+          const outro = falantes.some((p) => p.identity !== eu);
+          setVezDaFala(outro ? "outro" : falantes.some((p) => p.identity === eu) ? "voce" : null);
+        })
+        .on(RoomEvent.ConnectionQualityChanged, atualizarQualidade)
+        .on(RoomEvent.Reconnecting, () => {
+          setReconectando(true);
+        })
+        .on(RoomEvent.Reconnected, () => {
+          setReconectando(false);
+        })
         .on(RoomEvent.ParticipantConnected, atualizarOutro)
-        .on(RoomEvent.ParticipantDisconnected, () => {
+        .on(RoomEvent.ParticipantDisconnected, (participante?: Participant) => {
           atualizarOutro();
           setVideoDoOutro(false);
+          if (participante) fracas.delete(participante.identity);
+          setConexaoFraca(fracas.size > 0);
         })
         .on(RoomEvent.Disconnected, (motivo?: DisconnectReason) => {
           if (sala.current === room) sala.current = null;
@@ -144,6 +187,9 @@ export function useSala() {
           setVideoDoOutro(false);
           setCamera(false);
           setMicrofone(false);
+          setVezDaFala(null);
+          setConexaoFraca(false);
+          setReconectando(false);
           setEstado(motivo === DisconnectReason.ROOM_DELETED ? "encerrada" : "fora");
         });
       try {
@@ -157,8 +203,8 @@ export function useSala() {
       setEstado("na_sala");
       atualizarOutro();
       try {
-        await room.localParticipant.setCameraEnabled(true);
-        await room.localParticipant.setMicrophoneEnabled(true);
+        if (ligar.camera) await room.localParticipant.setCameraEnabled(true);
+        if (ligar.microfone) await room.localParticipant.setMicrophoneEnabled(true);
       } catch (error) {
         setErro(erroDeMidia(error) ? "permissao" : "conexao");
       }
@@ -254,6 +300,13 @@ export function useSala() {
   // Sair da tela (inclusive trocar de rota): desconecta e para as tracks.
   useEffect(() => desconectar, [desconectar]);
 
+  useEffect(
+    () => () => {
+      window.clearTimeout(relogioDaVez.current);
+    },
+    [],
+  );
+
   return {
     estado,
     erro,
@@ -263,6 +316,9 @@ export function useSala() {
     videoDoOutro,
     pausadaPelaAba,
     legendas,
+    vez: vezDaFala ?? vezDaLegenda,
+    conexaoFraca,
+    reconectando,
     enviarLegenda,
     trackLocal,
     videoRemoto,

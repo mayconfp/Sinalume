@@ -2,7 +2,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--e-3);
-  color: var(--anil);
+  color: var(--texto);
   text-decoration: none;
 }
 
@@ -18,4 +18,11 @@
 
 .grande .nome {
   font-size: var(--t-4);
+}
+
+/* Ilustração das telas de conta: só no painel do computador (no celular, o painel é uma faixa). */
+.maos {
+  display: block;
+  width: min(100%, 22rem);
+  height: auto;
 }

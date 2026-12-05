@@ -1,7 +1,10 @@
 /**
- * Videochamada com convite (docs/architecture.md). Quem cria a chamada gera um link e manda por fora;
- * a outra pessoa abre, entra na conta e cai aqui. Câmera e microfone só ligam pelo toque em "Entrar
- * na sala". Nada é gravado; o link e o token da sala ficam só no estado desta tela.
+ * Videochamada com convite (docs/architecture.md; visual em docs/architecture.md). Quem cria a
+ * chamada gera um link (com QR) e manda por fora; a outra pessoa abre, entra na conta e cai aqui.
+ * - Camarim: a pessoa escolhe com o que entra e pode ver a própria câmera antes (só pelo toque).
+ * - Sala: o palco escuro com o vídeo da outra pessoa inteiro, as legendas e a barra de controles.
+ * Câmera e microfone da sala só ligam pelo toque em "Entrar na sala". Nada é gravado; o link e o token
+ * da sala ficam só no estado desta tela.
  */
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -17,12 +20,15 @@ import {
   type Convite,
 } from "../api/chamada";
 import { mensagemDeErro } from "../api/mensagens";
+import { Camarim } from "../chamada/Camarim";
 import { PainelLegendas } from "../chamada/PainelLegendas";
+import { Palco } from "../chamada/Palco";
+import { usePrevia } from "../chamada/usePrevia";
 import { useSala, type ErroSala } from "../chamada/useSala";
 import { ROTAS } from "../routes";
 import { AppLayout } from "../ui/AppLayout";
 import { Botao } from "../ui/Botao";
-import { cx } from "../ui/cx";
+import { QrCode } from "../ui/QrCode";
 import { Status } from "../ui/Status";
 import styles from "./Chamada.module.css";
 
@@ -41,26 +47,10 @@ export function Chamada() {
   const [convite, setConvite] = useState<Convite | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  const {
-    estado: estadoSala,
-    erro: erroSala,
-    camera,
-    microfone,
-    outroPresente,
-    videoDoOutro,
-    pausadaPelaAba,
-    legendas,
-    enviarLegenda,
-    trackLocal,
-    videoRemoto,
-    audioRemoto,
-    videoLocal,
-    entrar,
-    sair,
-    alternarCamera,
-    alternarMicrofone,
-    religar,
-  } = useSala();
+  const [comCamera, setComCamera] = useState(true);
+  const [comMicrofone, setComMicrofone] = useState(true);
+  const previa = usePrevia();
+  const sala = useSala();
 
   // Só a chamada do endereço vale: dados de outra (ou de nenhuma) não aparecem.
   const atual = id !== null && dados?.id === id ? dados : null;
@@ -89,7 +79,7 @@ export function Chamada() {
     setErro(null);
     try {
       const criada = await criarChamada();
-      sair();
+      sala.sair();
       setConvite(null);
       setDados(criada);
       await navigate(`${ROTAS.chamada}?c=${criada.id}`, { replace: true });
@@ -136,9 +126,11 @@ export function Chamada() {
   async function entrarNaSala() {
     if (ocupado || atual === null) return;
     setOcupado(true);
+    // A prévia para antes: a sala pede a própria câmera.
+    previa.desligar();
     try {
       const acesso = await tokenDaSala(atual.id);
-      await entrar(acesso);
+      await sala.entrar(acesso, { camera: comCamera, microfone: comMicrofone });
       setErro(null);
     } catch (error) {
       setErro(mensagemDeErro(error, "chamada"));
@@ -152,7 +144,7 @@ export function Chamada() {
     setOcupado(true);
     try {
       setDados(await encerrarChamada(atual.id));
-      sair();
+      sala.sair();
       setConvite(null);
     } catch (error) {
       setErro(mensagemDeErro(error, "chamada"));
@@ -161,17 +153,28 @@ export function Chamada() {
     }
   }
 
-  const naSala = estadoSala === "na_sala" || estadoSala === "conectando";
+  function alternarComCamera() {
+    if (comCamera) previa.desligar();
+    setComCamera(!comCamera);
+  }
+
+  /** No celular o painel fica embaixo do palco: o atalho leva o foco (e a rolagem) até ele. */
+  function irParaLegendas() {
+    document.getElementById("titulo-legendas")?.focus();
+  }
+
+  const naSala = sala.estado === "na_sala" || sala.estado === "conectando";
   // Encerrada por quem criou enquanto a pessoa estava na sala: o LiveKit avisa (ROOM_DELETED).
-  const encerrada = atual?.ended === true || estadoSala === "encerrada";
+  const encerrada = atual?.ended === true || sala.estado === "encerrada";
   const anfitriao = atual?.role === "host";
-  const podeConvidar = anfitriao && !encerrada && !atual.has_guest;
+  const podeConvidar = anfitriao && !encerrada && !atual.has_guest && !sala.outroPresente;
   const podeCompartilhar = typeof navigator.share === "function";
 
   return (
-    <AppLayout titulo="Chamada">
-      <div className={styles.chamada}>
+    <AppLayout titulo="Chamada" tituloOculto={naSala}>
+      <div className={styles.chamada} data-modo={naSala ? "sala" : "fora"}>
         {erro !== null && <Status tipo="erro">{erro}</Status>}
+        {sala.erro !== null && <Status tipo="erro">{ERROS_SALA[sala.erro]}</Status>}
 
         {carregando && <Status tipo="carregando">Carregando a chamada</Status>}
 
@@ -190,20 +193,76 @@ export function Chamada() {
           </section>
         )}
 
-        {!carregando && atual !== null && (
-          <>
-            {encerrada && (
-              <section className={styles.inicio} aria-labelledby="titulo-fim">
-                <h2 id="titulo-fim" className={styles.subtitulo}>
-                  Chamada encerrada
-                </h2>
-                {estadoSala === "encerrada" && <p className={styles.texto}>Quem criou a chamada encerrou.</p>}
-                <Botao icone="camera" onClick={() => void novaChamada()} disabled={ocupado}>
-                  Nova chamada
-                </Botao>
-              </section>
-            )}
+        {!carregando && atual !== null && encerrada && (
+          <section className={styles.inicio} aria-labelledby="titulo-fim">
+            <h2 id="titulo-fim" className={styles.subtitulo}>
+              Chamada encerrada
+            </h2>
+            {sala.estado === "encerrada" && <p className={styles.texto}>Quem criou a chamada encerrou.</p>}
+            <Botao icone="camera" onClick={() => void novaChamada()} disabled={ocupado}>
+              Nova chamada
+            </Botao>
+          </section>
+        )}
 
+        {!carregando && atual !== null && !encerrada && !naSala && (
+          <Camarim
+            videoPrevia={previa.video}
+            previaLigada={previa.ligada}
+            erroPrevia={previa.erro}
+            onLigarPrevia={() => void previa.ligar()}
+            onDesligarPrevia={previa.desligar}
+            comCamera={comCamera}
+            comMicrofone={comMicrofone}
+            ocupado={ocupado}
+            onCamera={alternarComCamera}
+            onMicrofone={() => {
+              setComMicrofone(!comMicrofone);
+            }}
+            onEntrar={() => void entrarNaSala()}
+          />
+        )}
+
+        {!carregando && atual !== null && !encerrada && naSala && (
+          <section className={styles.sala} aria-labelledby="titulo-sala">
+            <h2 id="titulo-sala" className="visualmente-oculto">
+              Sala
+            </h2>
+            <div className={styles.areaPalco}>
+              <Palco
+                videoRemoto={sala.videoRemoto}
+                audioRemoto={sala.audioRemoto}
+                videoLocal={sala.videoLocal}
+                conectando={sala.estado === "conectando"}
+                outroPresente={sala.outroPresente}
+                videoDoOutro={sala.videoDoOutro}
+                camera={sala.camera}
+                microfone={sala.microfone}
+                vez={sala.vez}
+                conexaoFraca={sala.conexaoFraca}
+                reconectando={sala.reconectando}
+                legendas={sala.legendas}
+                ocupado={ocupado}
+                onCamera={() => void sala.alternarCamera()}
+                onMicrofone={() => void sala.alternarMicrofone()}
+                onLegendas={irParaLegendas}
+                onSair={sala.sair}
+                onEncerrar={anfitriao ? () => void encerrar() : undefined}
+              />
+            </div>
+            {sala.pausadaPelaAba && (
+              <div className={styles.religar}>
+                <Status tipo="info">Câmera e microfone pararam quando a aba ficou oculta.</Status>
+                <Botao icone="camera" onClick={() => void sala.religar()}>
+                  Ligar câmera e microfone de novo
+                </Botao>
+              </div>
+            )}
+          </section>
+        )}
+
+        {(podeConvidar || (naSala && !encerrada)) && (
+          <div className={styles.lateral}>
             {podeConvidar && (
               <section className={styles.convite} aria-labelledby="titulo-convite">
                 <h2 id="titulo-convite" className={styles.subtitulo}>
@@ -219,121 +278,51 @@ export function Chamada() {
                     </Botao>
                   </>
                 ) : (
-                  <>
-                    <label className={styles.rotulo} htmlFor="link-convite">
-                      Link do convite
-                    </label>
-                    <input
-                      id="link-convite"
-                      className={styles.link}
-                      type="text"
-                      readOnly
-                      value={convite.url}
-                      onFocus={(evento) => {
-                        evento.currentTarget.select();
-                      }}
-                    />
-                    <div className={styles.acoes}>
-                      <Botao icone="link" secundario onClick={() => void copiar()}>
-                        {copiado ? "Copiado" : "Copiar link"}
-                      </Botao>
-                      {podeCompartilhar && (
-                        <Botao secundario onClick={() => void compartilhar()}>
-                          Compartilhar
-                        </Botao>
-                      )}
-                      <Botao secundario onClick={() => void gerarConvite()} disabled={ocupado}>
-                        Gerar outro
-                      </Botao>
+                  <div className={styles.conviteCorpo}>
+                    <div className={styles.qr}>
+                      <QrCode matriz={convite.qr} rotulo="QR code com o link do convite" />
                     </div>
-                  </>
+                    <div className={styles.conviteLink}>
+                      <p className={styles.texto}>
+                        A pessoa aponta a câmera do celular para o QR, ou você manda o link. Vale 15 minutos e
+                        serve para uma pessoa só.
+                      </p>
+                      <label className={styles.rotulo} htmlFor="link-convite">
+                        Link do convite
+                      </label>
+                      <input
+                        id="link-convite"
+                        className={styles.link}
+                        type="text"
+                        readOnly
+                        value={convite.url}
+                        onFocus={(evento) => {
+                          evento.currentTarget.select();
+                        }}
+                      />
+                      <div className={styles.acoes}>
+                        <Botao icone="link" secundario onClick={() => void copiar()}>
+                          {copiado ? "Copiado" : "Copiar link"}
+                        </Botao>
+                        {podeCompartilhar && (
+                          <Botao secundario onClick={() => void compartilhar()}>
+                            Compartilhar
+                          </Botao>
+                        )}
+                        <Botao secundario onClick={() => void gerarConvite()} disabled={ocupado}>
+                          Gerar outro
+                        </Botao>
+                      </div>
+                    </div>
+                  </div>
                 )}
               </section>
             )}
 
-            {!encerrada && (
-              <section className={styles.sala} aria-labelledby="titulo-sala">
-                <h2 id="titulo-sala" className={styles.subtitulo}>
-                  Sala
-                </h2>
-                <div className={styles.palco} data-ligada={videoDoOutro ? "sim" : "nao"}>
-                  {/* Sem som no vídeo: o áudio da outra pessoa toca no container abaixo. */}
-                  <video ref={videoRemoto} className={styles.remoto} autoPlay playsInline muted aria-label="Vídeo da outra pessoa" />
-                  <div ref={audioRemoto} hidden />
-                  {!videoDoOutro && (
-                    <p className={styles.aguardando}>
-                      {!naSala
-                        ? "Toque em Entrar na sala para começar."
-                        : outroPresente
-                          ? "A outra pessoa está sem câmera."
-                          : "Esperando a outra pessoa entrar."}
-                    </p>
-                  )}
-                  <video
-                    ref={videoLocal}
-                    className={cx(styles.local, !camera && styles.oculto)}
-                    autoPlay
-                    playsInline
-                    muted
-                    aria-label="Seu vídeo"
-                  />
-                </div>
-
-                {erroSala !== null && <Status tipo="erro">{ERROS_SALA[erroSala]}</Status>}
-                {pausadaPelaAba && (
-                  <Status tipo="info">Câmera e microfone pararam quando a aba ficou oculta.</Status>
-                )}
-                {naSala && (
-                  <p className={styles.indicador} role="status">
-                    <span className={styles.ponto} data-ligado={camera || microfone ? "sim" : "nao"} />
-                    {camera || microfone
-                      ? `Transmitindo: ${[camera && "câmera", microfone && "microfone"].filter(Boolean).join(" e ")}`
-                      : "Câmera e microfone desligados"}
-                  </p>
-                )}
-
-                <div className={styles.controles}>
-                  {!naSala ? (
-                    <>
-                      <p className={styles.texto}>Ao entrar, sua câmera e seu microfone ligam. Nada é gravado.</p>
-                      <Botao icone="camera" onClick={() => void entrarNaSala()} disabled={ocupado}>
-                        Entrar na sala
-                      </Botao>
-                    </>
-                  ) : (
-                    <div className={styles.acoes}>
-                      {pausadaPelaAba ? (
-                        <Botao icone="camera" onClick={() => void religar()}>
-                          Ligar câmera e microfone de novo
-                        </Botao>
-                      ) : (
-                        <>
-                          <Botao icone="camera" secundario aria-pressed={camera} onClick={() => void alternarCamera()}>
-                            {camera ? "Desligar câmera" : "Ligar câmera"}
-                          </Botao>
-                          <Botao icone="gravar" secundario aria-pressed={microfone} onClick={() => void alternarMicrofone()}>
-                            {microfone ? "Desligar microfone" : "Ligar microfone"}
-                          </Botao>
-                        </>
-                      )}
-                      <Botao icone="sair" secundario onClick={sair}>
-                        Sair da sala
-                      </Botao>
-                      {anfitriao && (
-                        <Botao icone="desligar" onClick={() => void encerrar()} disabled={ocupado}>
-                          Encerrar para todos
-                        </Botao>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </section>
+            {sala.estado === "na_sala" && (
+              <PainelLegendas legendas={sala.legendas} enviarLegenda={sala.enviarLegenda} trackLocal={sala.trackLocal} />
             )}
-
-            {!encerrada && estadoSala === "na_sala" && (
-              <PainelLegendas legendas={legendas} enviarLegenda={enviarLegenda} trackLocal={trackLocal} />
-            )}
-          </>
+          </div>
         )}
       </div>
     </AppLayout>

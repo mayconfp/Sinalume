@@ -33,6 +33,7 @@ from src.module.rooms.livekit import WEBHOOK_EVENTS, LiveKitGateway, WebhookInva
 from src.module.rooms.model import Call, CallInvite, CallParticipant, CallRole
 from src.module.rooms.schemas import AcceptOut, CallOut, InviteOut, TokenOut
 from src.util.crypto import Crypto, new_token
+from src.util.qr import qr_matrix
 
 logger = logging.getLogger("src.rooms")
 
@@ -145,7 +146,8 @@ class RoomsService:
             expires_at = min(now + timedelta(minutes=self.settings.CALL_INVITE_TTL_MINUTES), call.expires_at)
             session.add(CallInvite(call_id=call.id, token_hmac=self._invite_hmac(token), expires_at=expires_at))
         logger.info("Convite gerado (%d anulados)", len(active))
-        return InviteOut(url=self.settings.APP_PUBLIC_URL + INVITE_PATH + token, expires_at=expires_at)
+        url = self.settings.APP_PUBLIC_URL + INVITE_PATH + token
+        return InviteOut(url=url, expires_at=expires_at, qr=qr_matrix(url))
 
     async def accept(self, token: str, user_id: uuid.UUID) -> AcceptOut:
         await self._limit(user_id, self.settings.ROOMS_ACCEPT_RATE_LIMIT)

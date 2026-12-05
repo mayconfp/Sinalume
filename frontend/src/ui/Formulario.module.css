@@ -16,31 +16,31 @@
 }
 
 .dica {
-  color: var(--grafite);
+  color: var(--texto-2);
   font-size: 0.9rem;
 }
 
 .entrada {
   min-height: var(--alvo-minimo);
   padding: var(--e-2) var(--e-3);
-  border: 2px solid var(--linha);
+  border: 2px solid var(--borda);
   border-radius: var(--raio-campo);
-  background: var(--branco);
-  color: var(--anil);
+  background: var(--superficie);
+  color: var(--texto);
 }
 
 .entrada:hover {
-  border-color: var(--grafite);
+  border-color: var(--texto-2);
 }
 
 .entrada[aria-invalid="true"] {
-  border-color: var(--sinal);
+  border-color: var(--alerta);
 }
 
 .erro {
   display: flex;
   gap: var(--e-2);
-  color: var(--sinal);
+  color: var(--alerta);
   font-weight: var(--peso-rotulo);
 }
 
@@ -55,7 +55,7 @@
   height: 1.4rem;
   margin-top: 0.15rem;
   flex: none;
-  accent-color: var(--turquesa);
+  accent-color: var(--acao);
 }
 
 .botao {
@@ -65,17 +65,17 @@
   gap: var(--e-2);
   min-height: var(--alvo-minimo);
   padding: var(--e-2) var(--e-5);
-  border: 2px solid var(--turquesa);
+  border: 2px solid var(--acao);
   border-radius: var(--raio-botao);
-  background: var(--turquesa);
-  color: var(--branco);
+  background: var(--acao);
+  color: var(--acao-texto);
   font-weight: var(--peso-rotulo);
   cursor: pointer;
 }
 
 .botao:hover {
-  background: var(--turquesa-escura);
-  border-color: var(--turquesa-escura);
+  background: var(--acao-forte);
+  border-color: var(--acao-forte);
 }
 
 .botao:disabled {
@@ -85,13 +85,13 @@
 
 .secundario {
   background: transparent;
-  color: var(--anil);
-  border-color: var(--anil);
+  color: var(--texto);
+  border-color: var(--texto);
 }
 
 .secundario:hover {
-  background: var(--anil);
-  color: var(--branco);
+  background: var(--texto);
+  color: var(--fundo);
 }
 
 .rodape {
@@ -120,11 +120,11 @@
   border: 0;
   border-radius: calc(var(--raio-campo) - 0.25rem);
   background: transparent;
-  color: var(--turquesa);
+  color: var(--acao);
   font-weight: var(--peso-rotulo);
   cursor: pointer;
 }
 
 .revelar:hover {
-  background: var(--turquesa-clara);
+  background: var(--acao-suave);
 }

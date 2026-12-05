@@ -14,6 +14,18 @@ export const RoomEvent = {
   ParticipantDisconnected: "participantDisconnected",
   Disconnected: "disconnected",
   DataReceived: "dataReceived",
+  ActiveSpeakersChanged: "activeSpeakersChanged",
+  ConnectionQualityChanged: "connectionQualityChanged",
+  Reconnecting: "reconnecting",
+  Reconnected: "reconnected",
+} as const;
+
+export const ConnectionQuality = {
+  Excellent: "excellent",
+  Good: "good",
+  Poor: "poor",
+  Lost: "lost",
+  Unknown: "unknown",
 } as const;
 
 export const Track = {
@@ -115,8 +127,8 @@ export class RoomFalsa {
 
   /** A outra pessoa entra e publica vídeo. */
   outroEntra() {
-    this.remoteParticipants.set("outro", {});
-    this.emitir(RoomEvent.ParticipantConnected, {});
+    this.remoteParticipants.set("outro", { identity: "outro" });
+    this.emitir(RoomEvent.ParticipantConnected, { identity: "outro" });
     const video = { kind: "video", attach: vi.fn(), detach: vi.fn(() => []) };
     this.emitir(RoomEvent.TrackSubscribed, video);
     return video;
@@ -132,6 +144,7 @@ export function instalarLiveKit() {
 export const livekitFalso = {
   Room: RoomFalsa,
   RoomEvent,
+  ConnectionQuality,
   Track,
   DisconnectReason,
   LoggerNames,

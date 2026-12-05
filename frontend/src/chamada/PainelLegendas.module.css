@@ -5,8 +5,8 @@
   gap: var(--e-3);
   min-width: 0;
   padding: var(--e-5);
-  background: var(--branco);
-  border: 1px solid var(--linha-suave);
+  background: var(--superficie);
+  border: 1px solid var(--borda-suave);
   border-radius: var(--raio-palco);
 }
 
@@ -28,7 +28,7 @@
 }
 
 .vazio {
-  color: var(--grafite);
+  color: var(--texto-2);
 }
 
 .item {
@@ -36,21 +36,22 @@
   flex-direction: column;
   gap: var(--e-1);
   padding: var(--e-2) var(--e-3);
-  border-left: 4px solid var(--linha);
+  border-left: 4px solid var(--borda);
   border-radius: 0 var(--raio-botao) var(--raio-botao) 0;
-  background: var(--nevoa);
+  background: var(--superficie-funda);
+  animation: entrar-legenda var(--tempo-curto) var(--curva) both;
 }
 
 /* O outro lado em turquesa (borda), o próprio em cinza: forma e cor, além do rótulo escrito. */
 .item[data-de="outro"] {
-  border-left-color: var(--turquesa);
-  background: var(--turquesa-clara);
+  border-left-color: var(--acao);
+  background: var(--acao-suave);
 }
 
 .quem {
   font-size: 0.85rem;
   font-weight: var(--peso-rotulo);
-  color: var(--grafite);
+  color: var(--texto-2);
 }
 
 .texto {
@@ -66,7 +67,7 @@
 
 .gravando {
   margin: 0;
-  color: var(--sinal);
+  color: var(--alerta);
   font-weight: var(--peso-rotulo);
 }
 
@@ -83,7 +84,7 @@
   aspect-ratio: 4 / 3;
   border-radius: var(--raio-botao);
   overflow: hidden;
-  background: var(--anil);
+  background: var(--palco);
 }
 
 .previa[hidden] {
@@ -109,6 +110,26 @@
   inset: auto 0 0;
   margin: 0;
   padding: var(--e-2);
-  color: var(--branco);
+  color: var(--palco-texto);
   text-align: center;
+}
+
+/* Legenda nova: entra subindo 8 px. Com movimento reduzido, só aparece. */
+@keyframes entrar-legenda {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    animation-name: aparecer;
+  }
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
 }

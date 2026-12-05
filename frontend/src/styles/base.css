@@ -16,8 +16,9 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--nevoa);
-  color: var(--anil);
+  min-height: 100dvh;
+  background: var(--fundo);
+  color: var(--texto);
   font-family: var(--fonte);
   font-weight: var(--peso-corpo);
   line-height: 1.5;
@@ -32,7 +33,7 @@ h3 {
 }
 
 a {
-  color: var(--turquesa);
+  color: var(--acao);
   text-underline-offset: 0.15em;
 }
 
@@ -41,9 +42,21 @@ input {
   font: inherit;
 }
 
+/* O botão afunda 1 px ao toque: a resposta à ação, sem animação. */
+button:active:not([aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+
+/* Rolagem até um ponto da página (atalho Legendas da chamada): suave, menos com movimento reduzido. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 /* Foco sempre visível: contorno Anil sobre claro */
 :focus-visible {
-  outline: 3px solid var(--anil);
+  outline: 3px solid var(--foco);
   outline-offset: 2px;
 }
 
@@ -53,8 +66,8 @@ input {
   top: -10rem;
   z-index: 10;
   padding: var(--e-3) var(--e-4);
-  background: var(--anil);
-  color: var(--branco);
+  background: var(--palco);
+  color: var(--palco-texto);
   border-radius: var(--raio-campo);
 }
 
@@ -71,6 +84,10 @@ input {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+
+  button:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
 }
 
 .visualmente-oculto {
@@ -85,11 +102,18 @@ input {
   border: 0;
 }
 
-/* Celular: a tela Falar tem uma barra fixa no rodapé; ao rolar até um elemento com foco, ele nunca
-   fica escondido atrás dela (WCAG 2.4.11). */
-@media (max-width: 959px) {
+/* Celular e tablet em pé: Falar e Sinalizar têm uma barra fixa no rodapé; ao rolar até um elemento com
+   foco, ele nunca fica escondido atrás dela (WCAG 2.4.11). Mesma condição das telas (fora de 820 px ou
+   mais e do celular deitado). */
+@media (max-width: 819px) and (min-height: 500px), (max-width: 819px) and (orientation: portrait) {
   html {
     scroll-padding-bottom: 13rem;
+  }
+}
+
+@media (max-height: 499px) and (orientation: landscape) {
+  html {
+    scroll-padding-bottom: 6rem;
   }
 }
 

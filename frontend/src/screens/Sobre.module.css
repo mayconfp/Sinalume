@@ -24,7 +24,7 @@
   flex-direction: column;
   gap: var(--e-3);
   padding-top: var(--e-5);
-  border-top: 1px solid var(--linha-suave);
+  border-top: 1px solid var(--borda-suave);
 }
 
 .subtitulo {
@@ -44,13 +44,13 @@
 
 .lista dd {
   margin: 0 0 var(--e-3);
-  color: var(--grafite);
+  color: var(--texto-2);
 }
 
 .pontos {
   margin: 0;
   padding-left: 1.2em;
-  color: var(--grafite);
+  color: var(--texto-2);
 }
 
 .pontos li {
@@ -72,7 +72,7 @@
 
 .credito {
   margin: 0;
-  color: var(--grafite);
+  color: var(--texto-2);
   font-size: 0.9rem;
 }
 

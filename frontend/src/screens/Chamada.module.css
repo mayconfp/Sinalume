@@ -1,4 +1,9 @@
-/* Tela Chamada (docs/architecture.md): o palco é a outra pessoa; o próprio vídeo fica pequeno no canto. */
+/*
+ * Tela Chamada (docs/architecture.md).
+ * - Fora da sala: o camarim e, embaixo, o convite com o QR.
+ * - Na sala: o palco ocupa a altura da tela. No celular em pé, o painel de legendas fica embaixo do palco
+ *   (aparece a ponta dele); com espaço ou com o celular deitado, ao lado.
+ */
 .chamada {
   display: grid;
   gap: var(--e-4);
@@ -6,21 +11,16 @@
 }
 
 .inicio,
-.convite,
-.sala {
+.convite {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--e-3);
   min-width: 0;
   padding: var(--e-5);
-  background: var(--branco);
-  border: 1px solid var(--linha-suave);
+  background: var(--superficie);
+  border: 1px solid var(--borda-suave);
   border-radius: var(--raio-palco);
-}
-
-.sala {
-  align-items: stretch;
 }
 
 .subtitulo {
@@ -32,7 +32,7 @@
 .texto {
   margin: 0;
   max-width: 60ch;
-  color: var(--grafite);
+  color: var(--texto-2);
 }
 
 .rotulo {
@@ -44,10 +44,10 @@
   width: 100%;
   min-height: var(--alvo-minimo);
   padding: var(--e-2) var(--e-3);
-  border: 2px solid var(--linha);
+  border: 2px solid var(--borda);
   border-radius: var(--raio-campo);
-  background: var(--nevoa);
-  color: var(--anil);
+  background: var(--superficie-funda);
+  color: var(--texto);
   font: inherit;
   font-size: 0.95rem;
 }
@@ -58,98 +58,120 @@
   gap: var(--e-2);
 }
 
-/* O palco: o único elemento com sombra, como em Sinalizar. */
-.palco {
-  position: relative;
-  margin: 0;
-  border-radius: calc(var(--raio-palco) - 0.25rem);
-  background: var(--anil);
-  box-shadow: var(--sombra-palco);
-  overflow: hidden;
-  aspect-ratio: 4 / 3;
-  max-height: 60vh;
+/* Convite: o QR (fundo branco, nos dois temas, para a câmera ler) e o link. */
+.conviteCorpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e-4);
   width: 100%;
 }
 
-.remoto {
+.qr {
+  justify-self: center;
+  width: min(100%, 13rem);
+  padding: var(--e-1);
+  border-radius: var(--raio-botao);
+  background: var(--branco);
+}
+
+.qr svg {
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: var(--anil);
+  height: auto;
 }
 
-.palco[data-ligada="nao"] .remoto {
-  visibility: hidden;
-}
-
-.aguardando {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  padding: var(--e-5);
-  text-align: center;
-  color: var(--branco);
-  font-size: var(--t-1);
-}
-
-/* O próprio vídeo: espelhado, para a pessoa se orientar, com a borda de luz do Sinalume. */
-.local {
-  position: absolute;
-  right: var(--e-3);
-  bottom: var(--e-3);
-  width: 28%;
-  min-width: 6rem;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  transform: scaleX(-1);
-  border: 2px solid var(--lume);
-  border-radius: var(--raio-botao);
-  background: var(--anil);
-}
-
-.oculto {
-  display: none;
-}
-
-/* Indicador de transmissão: ponto (forma) e texto, nunca só cor. */
-.indicador {
+.conviteLink {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--e-2);
-  margin: 0;
-  font-weight: var(--peso-rotulo);
+  min-width: 0;
 }
 
-.ponto {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  border: 2px solid var(--grafite);
-}
-
-.ponto[data-ligado="sim"] {
-  background: var(--sinal);
-  border-color: var(--sinal);
-}
-
-.controles {
+.sala {
   display: flex;
   flex-direction: column;
   gap: var(--e-3);
-  align-items: flex-start;
+  min-width: 0;
 }
 
-@media (min-width: 60rem) {
-  .chamada {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+/* Celular em pé: o palco quase da altura da tela, deixando aparecer a ponta do painel embaixo. */
+.areaPalco {
+  height: calc(100vh - var(--abas, 0px) - 7rem);
+  height: calc(100dvh - var(--abas, 0px) - 7rem);
+  min-height: 18rem;
+}
+
+.religar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--e-2);
+}
+
+.lateral {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+  min-width: 0;
+}
+
+/* Convite com espaço: o QR ao lado do link. */
+@media (min-width: 600px) {
+  .conviteCorpo {
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
   }
 
-  .sala {
-    grid-column: 1;
-    grid-row: 1 / span 3;
+  .qr {
+    width: 11rem;
+  }
+}
+
+/* Na sala, com espaço (820 px ou mais) ou com o celular deitado: palco e painel lado a lado, os dois da
+   altura da tela; o painel rola sozinho. */
+@media (min-width: 820px), (max-height: 499px) and (orientation: landscape) {
+  .chamada[data-modo="sala"] {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 24rem);
+    align-items: start;
+  }
+
+  .chamada[data-modo="sala"] > :not(.sala, .lateral) {
+    grid-column: 1 / -1;
+  }
+
+  .chamada[data-modo="sala"] .areaPalco {
+    height: calc(100vh - 4rem);
+    height: calc(100dvh - 4rem);
+  }
+
+  .chamada[data-modo="sala"] .lateral {
+    max-height: calc(100vh - 4rem);
+    max-height: calc(100dvh - 4rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .chamada[data-modo="sala"] .conviteCorpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chamada[data-modo="sala"] .qr {
+    width: min(100%, 11rem);
+  }
+}
+
+@media (max-height: 499px) and (orientation: landscape) {
+  .chamada[data-modo="sala"] {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 18rem);
+    gap: var(--e-3);
+  }
+
+  .chamada[data-modo="sala"] .areaPalco {
+    height: calc(100dvh - 2.5rem);
+    min-height: 12rem;
+  }
+
+  .chamada[data-modo="sala"] .lateral {
+    max-height: calc(100dvh - 2.5rem);
   }
 }

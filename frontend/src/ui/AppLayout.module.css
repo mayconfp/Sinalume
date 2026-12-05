@@ -1,6 +1,19 @@
-/* Casca do app (docs/architecture.md). Celular primeiro: abas fixas embaixo. */
+/*
+ * Casca do app (docs/architecture.md). A navegação muda pelo espaço, não pelo modelo do aparelho:
+ * - celular em pé: abas embaixo;
+ * - tablet (600 px ou mais) e celular deitado (altura abaixo de 500 px): trilho fino, só com ícones;
+ * - computador (mais de 1024 px, com altura): trilho com os nomes.
+ *
+ * As telas leem duas variáveis daqui para a barra de ação fixa não ficar embaixo da navegação:
+ * --abas (altura das abas embaixo, 0 quando não há), --margem-trilho (largura do trilho à esquerda) e
+ * --folga-inferior (a área segura embaixo, quando as abas não a ocupam).
+ */
 .app {
+  --abas: calc(4rem + env(safe-area-inset-bottom));
+  --margem-trilho: 0px;
+  --folga-inferior: 0px; /* área segura embaixo, quando nada da casca a ocupa */
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .trilho {
@@ -9,9 +22,10 @@
   z-index: 6;
   display: flex;
   align-items: stretch;
-  background: var(--branco);
-  border-top: 1px solid var(--linha-suave);
-  padding: var(--e-1) var(--e-2) calc(var(--e-1) + env(safe-area-inset-bottom));
+  background: var(--superficie);
+  border-top: 1px solid var(--borda-suave);
+  padding: var(--e-1) calc(var(--e-2) + env(safe-area-inset-right)) calc(var(--e-1) + env(safe-area-inset-bottom))
+    calc(var(--e-2) + env(safe-area-inset-left));
 }
 
 .marca {
@@ -33,6 +47,7 @@
 
 .item,
 .sair {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -44,36 +59,41 @@
   border: 0;
   border-radius: var(--raio-botao);
   background: transparent;
-  color: var(--grafite);
+  color: var(--texto-2);
   font-size: 0.75rem;
   font-weight: var(--peso-rotulo);
   text-decoration: none;
   cursor: pointer;
+  transition:
+    background-color var(--tempo-curto) var(--curva),
+    color var(--tempo-curto) var(--curva);
 }
 
 .item svg,
 .sair svg {
+  flex: none;
   width: 1.5rem;
   height: 1.5rem;
 }
 
 .item:hover,
 .sair:hover {
-  color: var(--anil);
+  color: var(--texto);
 }
 
 /* Item ativo: fundo, cor e peso; nunca só a cor. */
 .item[aria-current="page"] {
-  background: var(--turquesa-clara);
-  color: var(--anil);
+  background: var(--acao-suave);
+  color: var(--texto);
 }
 
 .item[aria-current="page"] svg {
-  color: var(--turquesa);
+  color: var(--acao);
 }
 
 .conteudo {
-  padding: var(--e-5) var(--e-4) 6rem;
+  padding: var(--e-5) calc(var(--e-4) + env(safe-area-inset-right)) calc(6rem + env(safe-area-inset-bottom))
+    calc(var(--e-4) + env(safe-area-inset-left));
   outline: none;
 }
 
@@ -83,35 +103,49 @@
   margin-bottom: var(--e-5);
 }
 
-/* Desktop: o trilho vira uma coluna discreta à esquerda, que não disputa com a conversa. */
-@media (min-width: 960px) {
+/* Trilho fino: tablet e celular deitado. Os nomes ficam para o leitor de tela e aparecem ao lado do
+   ícone com o mouse em cima ou com o foco do teclado. */
+@media (min-width: 600px), (max-height: 499px) and (orientation: landscape) {
+  .app {
+    --abas: 0px;
+    --margem-trilho: calc(var(--trilho-fino) + env(safe-area-inset-left));
+    --folga-inferior: env(safe-area-inset-bottom);
+  }
+
   .trilho {
     inset: 0 auto 0 0;
-    width: var(--trilho);
+    width: var(--margem-trilho);
     flex-direction: column;
-    gap: var(--e-5);
-    padding: var(--e-5) var(--e-4);
+    align-items: center;
+    gap: var(--e-4);
+    padding: calc(var(--e-4) + env(safe-area-inset-top)) var(--e-2) calc(var(--e-4) + env(safe-area-inset-bottom))
+      calc(var(--e-2) + env(safe-area-inset-left));
     border-top: 0;
-    border-right: 1px solid var(--linha-suave);
+    border-right: 1px solid var(--borda-suave);
+    overflow-y: auto;
   }
 
   .marca {
     display: flex;
-    align-items: center;
-    gap: var(--e-3);
-    padding: 0 var(--e-2);
+    justify-content: center;
   }
 
-  .nome {
-    font-size: var(--t-1);
-    font-weight: var(--peso-marca);
-    letter-spacing: -0.015em;
+  .nome,
+  .rotulo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .itens {
     flex: 1;
     flex-direction: column;
     gap: var(--e-1);
+    width: 100%;
   }
 
   .itens li {
@@ -121,10 +155,125 @@
   .item,
   .sair {
     flex: none;
+    width: 100%;
+    min-height: var(--alvo-minimo);
+    padding: var(--e-2);
+  }
+
+  .conteudo {
+    margin-left: var(--margem-trilho);
+    padding: var(--e-5) calc(var(--e-5) + env(safe-area-inset-right)) calc(var(--e-5) + env(safe-area-inset-bottom))
+      var(--e-5);
+  }
+}
+
+/* O nome ao lado do ícone, como uma etiqueta, só onde há mouse. */
+@media (min-width: 600px) and (hover: hover), (max-height: 499px) and (orientation: landscape) and (hover: hover) {
+  .item:hover .rotulo,
+  .item:focus-visible .rotulo,
+  .sair:hover .rotulo,
+  .sair:focus-visible .rotulo {
+    left: calc(100% + var(--e-2));
+    top: 50%;
+    z-index: 7;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: var(--e-1) var(--e-3);
+    clip-path: none;
+    transform: translateY(-50%);
+    border-radius: var(--raio-botao);
+    background: var(--palco);
+    color: var(--palco-texto);
+    font-size: var(--t-0);
+    box-shadow: var(--sombra-flutuante);
+    pointer-events: none;
+  }
+}
+
+/* Celular deitado: a altura é pouca; a marca sai e os ícones ficam mais juntos. */
+@media (max-height: 499px) and (orientation: landscape) {
+  .marca {
+    display: none;
+  }
+
+  .trilho {
+    gap: var(--e-2);
+    padding-top: calc(var(--e-2) + env(safe-area-inset-top));
+    padding-bottom: calc(var(--e-2) + env(safe-area-inset-bottom));
+  }
+
+  .itens {
+    gap: 0;
+  }
+
+  .conteudo {
+    padding-top: var(--e-4);
+  }
+
+  /* O título fica só para o leitor de tela: o item ativo do trilho já mostra onde se está, e a altura
+     vai para o palco. */
+  .titulo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Computador: o trilho com os nomes, uma coluna discreta que não disputa com a conversa. */
+@media (min-width: 1025px) and (min-height: 500px) {
+  .app {
+    --margem-trilho: var(--trilho);
+  }
+
+  .trilho {
+    align-items: stretch;
+    gap: var(--e-5);
+    padding: var(--e-5) var(--e-4);
+  }
+
+  .marca {
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--e-3);
+    padding: 0 var(--e-2);
+  }
+
+  .nome,
+  .rotulo,
+  .item:hover .rotulo,
+  .item:focus-visible .rotulo,
+  .sair:hover .rotulo,
+  .sair:focus-visible .rotulo {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    clip-path: none;
+    transform: none;
+    background: none;
+    color: inherit;
+    box-shadow: none;
+    white-space: normal;
+  }
+
+  .nome {
+    font-size: var(--t-1);
+    font-weight: var(--peso-marca);
+    letter-spacing: -0.015em;
+  }
+
+  .item,
+  .sair {
     flex-direction: row;
     justify-content: flex-start;
     gap: var(--e-3);
-    min-height: var(--alvo-minimo);
     padding: var(--e-2) var(--e-3);
     font-size: var(--t-0);
   }
@@ -136,7 +285,6 @@
   }
 
   .conteudo {
-    margin-left: var(--trilho);
     padding: var(--e-6) clamp(var(--e-5), 4vw, var(--e-7)) var(--e-6);
   }
 

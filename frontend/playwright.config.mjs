@@ -2,6 +2,7 @@
  * Playwright no BUILD de produção, servido pela própria API (CSP, headers e nonce de verdade).
  * - Projeto "seguranca": headers, CSP/Trusted Types, XSS, postMessage, armazenamento, microfone e
  *   acessibilidade (axe). A rota de voz é simulada: não precisa dos modelos (roda no CI).
+ * - Projeto "visual": capturas de cada tela nos 8 tamanhos e nos 2 temas, com axe (docs/architecture.md).
  * - Projeto "voz": ponta a ponta com o Whisper real e um WAV de fala (E2E_AUDIO_WAV); só local.
  * Navegador: o Chrome instalado (channel), sem baixar binários.
  * Antes: `npm run build` (o script test:e2e já faz).
@@ -73,6 +74,12 @@ export default defineConfig({
     {
       name: "seguranca",
       testMatch: ["seguranca.spec.mjs", "acessibilidade.spec.mjs", "sinais.spec.mjs"],
+      use: { launchOptions: { args: [...microfoneFalso, ...webgl] } },
+    },
+    {
+      // Capturas nos 8 tamanhos e nos 2 temas, com axe; só local, para a revisão visual.
+      name: "visual",
+      testMatch: ["visual.spec.mjs"],
       use: { launchOptions: { args: [...microfoneFalso, ...webgl] } },
     },
     {

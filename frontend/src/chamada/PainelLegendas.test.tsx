@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,6 +90,11 @@ function receber(sala: RoomFalsa, dados: Uint8Array, participante: unknown = { i
   });
 }
 
+/** A lista do painel (aria-live): a legenda também aparece sobre o vídeo, fora da árvore de acessibilidade. */
+function lista() {
+  return within(screen.getByRole("list", { name: "Legendas da conversa" }));
+}
+
 function bytes(valor: unknown): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(valor));
 }
@@ -150,7 +155,7 @@ describe("legendas na chamada", () => {
     rotas();
     const sala = await naSala();
     receber(sala, bytes({ v: 1, tipo: "fala", texto: "<img src=x onerror=alert(1)> oi" }));
-    expect(await screen.findByText("<img src=x onerror=alert(1)> oi")).toBeInTheDocument();
+    expect(await lista().findByText("<img src=x onerror=alert(1)> oi")).toBeInTheDocument();
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByText(/Outra pessoa · Fala/)).toBeInTheDocument();
   });
@@ -186,7 +191,7 @@ describe("legendas na chamada", () => {
     const enviada = sala.localParticipant.publicadas[0];
     expect(enviada?.opcoes).toEqual({ reliable: true, topic: TOPICO_LEGENDA });
     expect(decodificarLegenda(enviada?.dados ?? new Uint8Array(), TOPICO_LEGENDA)).toEqual({ v: 1, tipo: "fala", texto: "bom dia" });
-    expect(await screen.findByText("bom dia")).toBeInTheDocument();
+    expect(await lista().findByText("bom dia")).toBeInTheDocument();
     expect(chamadas.some((c) => c.path === "/speech/transcribe")).toBe(true);
     // A cópia é parada; o microfone da chamada continua.
     expect(sala.localParticipant.microfone.clones[0]?.stop).toHaveBeenCalled();
@@ -196,7 +201,7 @@ describe("legendas na chamada", () => {
   it("com o microfone da chamada desligado, pede para ligar em vez de abrir outro", async () => {
     rotas();
     const sala = await naSala();
-    await userEvent.click(screen.getByRole("button", { name: "Desligar microfone" }));
+    await userEvent.click(screen.getByRole("button", { name: "Microfone", pressed: true }));
     await userEvent.click(screen.getByRole("button", { name: "Legendar minha fala" }));
     expect(await screen.findByText("Ligue o microfone da chamada para legendar sua fala.")).toBeInTheDocument();
     expect(getUserMedia).not.toHaveBeenCalled();
@@ -243,7 +248,7 @@ describe("legendas na chamada", () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const sala = await naSala();
     receber(sala, bytes({ v: 1, tipo: "frase", texto: "Eu gosto de café." }));
-    await screen.findByText("Eu gosto de café.");
+    await lista().findByText("Eu gosto de café.");
     expect(setItem).not.toHaveBeenCalled();
   });
 });

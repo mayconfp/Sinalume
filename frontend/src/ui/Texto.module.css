@@ -24,8 +24,8 @@
   gap: var(--e-3);
   align-items: flex-start;
   padding: var(--e-4);
-  border-left: 4px solid var(--anil);
-  background: var(--branco);
+  border-left: 4px solid var(--texto);
+  background: var(--superficie);
   max-width: 60ch;
 }
 

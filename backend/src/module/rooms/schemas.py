@@ -32,6 +32,8 @@ class InviteOut(BaseModel):
     # O link é montado no servidor (APP_PUBLIC_URL fixo), com o token depois do '#'. Aparece só aqui.
     url: str
     expires_at: datetime
+    # O mesmo link em QR (matriz de "0"/"1", como no MFA): o front desenha em <svg>, sem imagem nem lib.
+    qr: list[str]
 
 
 class AcceptOut(BaseModel):

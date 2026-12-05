@@ -132,7 +132,8 @@ export function PainelLegendas({ legendas, enviarLegenda, trackLocal }: Props) {
 
   return (
     <section className={styles.painel} aria-labelledby="titulo-legendas">
-      <h2 id="titulo-legendas" className={styles.titulo}>
+      {/* Recebe o foco pelo atalho Legendas da barra (no celular, o painel fica embaixo do palco). */}
+      <h2 id="titulo-legendas" className={styles.titulo} tabIndex={-1}>
         Legendas
       </h2>
 

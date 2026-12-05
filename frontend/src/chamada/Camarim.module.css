@@ -1,0 +1,206 @@
+/* Camarim (docs/architecture.md): a prévia num palco escuro e, ao lado, as escolhas e a entrada. */
+.camarim {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e-4);
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--borda-suave);
+  border-radius: var(--raio-palco);
+}
+
+.previa {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  max-height: 52vh;
+  max-height: 52dvh;
+  width: 100%;
+  border-radius: calc(var(--raio-palco) - 0.25rem);
+  background: var(--palco);
+  color: var(--palco-texto);
+  box-shadow: var(--sombra-palco);
+  overflow: hidden;
+}
+
+/* Espelhada e inteira, como a outra pessoa vai ver. */
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(-1);
+}
+
+.video[hidden] {
+  display: none;
+}
+
+.vazia {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-3);
+  height: 100%;
+  padding: var(--e-5);
+  text-align: center;
+}
+
+.vazia > svg {
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--anil-claro);
+}
+
+.vazia p {
+  margin: 0;
+  max-width: 24ch;
+}
+
+.aviso {
+  position: absolute;
+  inset: var(--e-3) auto auto var(--e-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  margin: 0;
+  padding: var(--e-1) var(--e-3);
+  border-radius: var(--raio-pilula);
+  background: var(--vidro);
+  font-size: 0.85rem;
+  font-weight: var(--peso-rotulo);
+}
+
+.ponto {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--sinal-luz);
+}
+
+.desligarPrevia {
+  position: absolute;
+  inset: auto var(--e-3) var(--e-3) auto;
+  min-height: var(--alvo-minimo);
+  padding: var(--e-2) var(--e-4);
+  border: 0;
+  border-radius: var(--raio-pilula);
+  background: var(--vidro);
+  color: var(--palco-texto);
+  font-weight: var(--peso-rotulo);
+  cursor: pointer;
+}
+
+.desligarPrevia:focus-visible {
+  outline: 3px solid var(--lume);
+  outline-offset: 2px;
+}
+
+.lado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--e-3);
+  min-width: 0;
+}
+
+.titulo {
+  margin: 0;
+  font-size: var(--t-2);
+  font-weight: var(--peso-marca);
+}
+
+.texto {
+  margin: 0;
+  color: var(--texto-2);
+}
+
+.escolhas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--e-2);
+  width: 100%;
+}
+
+/* Botão de alternar: ligado tem fundo de ação e o texto do estado; desligado, só a borda. */
+.escolha {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: var(--e-2);
+  align-items: center;
+  min-height: var(--alvo-minimo);
+  padding: var(--e-2) var(--e-3);
+  border: 2px solid var(--borda);
+  border-radius: var(--raio-botao);
+  background: var(--superficie);
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--tempo-curto) var(--curva),
+    border-color var(--tempo-curto) var(--curva);
+}
+
+.escolha svg {
+  grid-row: 1 / span 2;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.escolha[aria-pressed="true"] {
+  border-color: var(--acao);
+  background: var(--acao-suave);
+}
+
+.escolha[aria-pressed="true"] svg {
+  color: var(--acao);
+}
+
+.rotulo {
+  font-weight: var(--peso-rotulo);
+  line-height: 1.25;
+}
+
+.estado {
+  font-size: 0.85rem;
+  color: var(--texto-2);
+}
+
+/* Com espaço: a prévia à esquerda e as escolhas ao lado. */
+@media (min-width: 820px), (max-height: 499px) and (orientation: landscape) {
+  .camarim {
+    grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 1fr);
+    align-items: center;
+    gap: var(--e-5);
+    padding: var(--e-5);
+  }
+
+  .previa {
+    max-height: 70vh;
+    max-height: 70dvh;
+  }
+}
+
+@media (max-height: 499px) and (orientation: landscape) {
+  .camarim {
+    padding: var(--e-3);
+  }
+
+  .previa {
+    max-height: calc(100dvh - 4rem);
+  }
+}
+
+/* Celular estreito: uma escolha por linha, para o nome caber sem quebrar em três. */
+@media (max-width: 479px) {
+  .escolhas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .escolha {
+    transition: none;
+  }
+}
