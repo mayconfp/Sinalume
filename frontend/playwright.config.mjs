@@ -30,7 +30,7 @@ function lerEnv() {
 const env = lerEnv();
 const audio = process.env.E2E_AUDIO_WAV ?? env.E2E_AUDIO_WAV ?? "";
 export const AUDIO_WAV = audio ? (audio.match(/^([A-Za-z]:|\/)/) ? audio : `${raiz}${audio}`) : "";
-const voz = Boolean(process.env.E2E_VOZ);
+const voz = Boolean(process.env.E2E_VOZ) || Boolean(process.env.E2E_SERVIDOR);
 
 export const APP = "http://localhost:8000";
 export const PLAYER = "http://127.0.0.1:8001";
@@ -80,6 +80,13 @@ export default defineConfig({
       // Capturas nos 8 tamanhos e nos 2 temas, com axe; só local, para a revisão visual.
       name: "visual",
       testMatch: ["visual.spec.mjs"],
+      use: { launchOptions: { args: [...microfoneFalso, ...webgl] } },
+    },
+    {
+      // Extração no servidor com o aparelho lento (docs/balanceamento.md); só local, com os modelos
+      // carregados (ML_PRELOAD=true): E2E_SERVIDOR=1 npx playwright test --project servidor.
+      name: "servidor",
+      testMatch: ["sinais-servidor.spec.mjs"],
       use: { launchOptions: { args: [...microfoneFalso, ...webgl] } },
     },
     {

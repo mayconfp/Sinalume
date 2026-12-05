@@ -18,7 +18,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 from limits import parse
 from sqlalchemy import delete, func, insert, or_, select, text, update
@@ -50,8 +50,13 @@ from src.module.auth.model import (
     UserStatus,
 )
 from src.module.auth.schemas import (
+    AccountExportOut,
     ChangePasswordIn,
     DeleteAccountIn,
+    ExportAccountIn,
+    ExportAccountOut,
+    ExportCallOut,
+    ExportEventOut,
     LoginIn,
     MfaDisableIn,
     MfaEnableIn,
@@ -74,6 +79,7 @@ from src.module.auth.security import (
     new_csrf_token,
     safe_next,
 )
+from src.module.rooms.model import Call, CallParticipant
 from src.util.crypto import Crypto, new_token
 from src.util.email import OutgoingEmail
 from src.util.jwt_utils import encode_access_token
@@ -82,6 +88,9 @@ from src.util.qr import qr_matrix
 from src.util.timing import min_duration
 from src.util.totp import matching_step, new_recovery_codes, new_secret, normalize_recovery_code, provisioning_uri
 
+
+EXPORT_MAX_ROWS = 1_000
+"""Chamadas e eventos de auditoria na exportação: os mais recentes, até este limite."""
 logger = logging.getLogger("src.auth")
 
 INVALID_LOGIN = "E-mail ou senha inválidos"
@@ -95,6 +104,9 @@ INVALID_MFA_CODE = "Código inválido"
 MFA_ALREADY_ON = "A verificação em duas etapas já está ativa"
 MFA_NOT_STARTED = "Comece a ativação de novo"
 MFA_NOT_ON = "A verificação em duas etapas não está ativa"
+MFA_CODE_REQUIRED = "Informe o código do aplicativo ou um código de recuperação"
+BRASILIA = timezone(timedelta(hours=-3), "Brasília")
+"""Horário de Brasília (sem horário de verão desde 2019), só para o texto dos e-mails."""
 MFA_TICKET_MAX_ATTEMPTS = 5
 
 VERIFY_TOKEN_TTL = timedelta(hours=24)
@@ -276,6 +288,25 @@ class AuthService:
             await throttle.failure(key, self.info.ip)
             raise validation_error(WRONG_PASSWORD)
         await throttle.success(key)
+
+    async def _step_up(self, user: User, password: str, code: str | None, recovery_code: str | None) -> None:
+        """Reautenticação completa de ação sensível (docs/architecture.md): a senha e, com o MFA
+        ativo, também o código do app ou um código de recuperação, com os dois bloqueios progressivos."""
+        await self._check_current_password(user, password)
+        async with self.db.user_session(user.id) as session:
+            mfa = await self._get_mfa(session, user.id)
+        if mfa is None or mfa.enabled_at is None:
+            return
+        await self._mfa_route_limit(user.id)
+        await self._mfa_locked(user.id)
+        if code is None and recovery_code is None:
+            raise validation_error(MFA_CODE_REQUIRED)
+        async with self.db.user_session(user.id) as session:
+            ok = await self._second_factor(session, user.id, code, recovery_code)
+        if not ok:
+            await self._mfa_failed(user.id)
+            raise validation_error(INVALID_MFA_CODE)
+        await self._mfa_succeeded(user.id)
 
     # --- cadastro e verificação -------------------------------------------------------------------
 
@@ -546,8 +577,62 @@ class AuthService:
             created_at=user.created_at,
         )
 
+    async def export_account(self, ctx: AuthContext, user: User, data: ExportAccountIn) -> AccountExportOut:
+        """Os dados da pessoa (LGPD, art. 18), lidos com o RLS dela, depois da reautenticação completa.
+        O pedido fica no log de auditoria e a pessoa recebe um aviso por e-mail."""
+        await self._route_limit(
+            self.settings.AUTH_EXPORT_RATE_LIMIT,
+            [f"auth-export:user:{user.id.hex}", f"auth-export:ip:{self.info.ip}"],
+        )
+        await self._step_up(user, data.password, data.code, data.recovery_code)
+        sessions = await self.list_sessions(ctx)
+        async with self.db.user_session(user.id) as session:
+            mfa = await self._get_mfa(session, user.id)
+            calls = (
+                await session.execute(
+                    select(CallParticipant.call_id, CallParticipant.role, Call.created_at, CallParticipant.joined_at,
+                           CallParticipant.left_at, Call.ended_at)
+                    .join(Call, Call.id == CallParticipant.call_id)
+                    .where(CallParticipant.user_id == user.id)
+                    .order_by(Call.created_at.desc())
+                    .limit(EXPORT_MAX_ROWS)
+                )
+            ).all()
+            events = (
+                await session.execute(
+                    select(AuditEvent.action, AuditEvent.created_at)
+                    .where(AuditEvent.user_id == user.id)
+                    .order_by(AuditEvent.created_at.desc())
+                    .limit(EXPORT_MAX_ROWS)
+                )
+            ).all()
+            await self._audit(session, user.id, "data_exported")
+        exported_at = utcnow()
+        email = self.crypto.decrypt(user.email_encrypted)
+        self.pending_emails.append(data_exported_email(email, exported_at, self.settings.APP_PUBLIC_URL))
+        return AccountExportOut(
+            exported_at=exported_at,
+            account=ExportAccountOut(
+                email=email,
+                role=user.role,
+                created_at=user.created_at,
+                email_verified_at=user.email_verified_at,
+                terms_version=user.terms_version,
+                terms_accepted_at=user.terms_accepted_at,
+                adult_declared_at=user.adult_declared_at,
+                mfa_enabled_at=mfa.enabled_at if mfa is not None else None,
+            ),
+            sessions=sessions,
+            calls=[
+                ExportCallOut(call_id=c.call_id, role=c.role.value, created_at=c.created_at, joined_at=c.joined_at,
+                              left_at=c.left_at, ended_at=c.ended_at)
+                for c in calls
+            ],
+            events=[ExportEventOut(action=e.action, created_at=e.created_at) for e in events],
+        )
+
     async def change_password(self, ctx: AuthContext, user: User, data: ChangePasswordIn) -> IssuedSession:
-        await self._check_current_password(user, data.current_password)
+        await self._step_up(user, data.current_password, data.code, data.recovery_code)
         email = self.crypto.decrypt(user.email_encrypted)
         problem = password_policy_problem(data.new_password, email)
         if problem:
@@ -570,7 +655,7 @@ class AuthService:
         return self._issue(ctx.user_id, family_id, role, refresh_token)
 
     async def delete_account(self, ctx: AuthContext, user: User, data: DeleteAccountIn) -> None:
-        await self._check_current_password(user, data.password)
+        await self._step_up(user, data.password, data.code, data.recovery_code)
         async with self.db.user_session(ctx.user_id) as session:
             current = await session.get(User, ctx.user_id)
             if current is None:
@@ -994,5 +1079,19 @@ def mfa_changed_email(email: str, change: str, public_url: str) -> OutgoingEmail
         body=(
             f"{first_line}\n"
             f"Se não foi você, redefina a senha agora em {public_url}/esqueci-a-senha e fale com a gente."
+        ),
+    )
+
+
+def data_exported_email(email: str, when: datetime, public_url: str) -> OutgoingEmail:
+    """Aviso de exportação. Nunca leva dado exportado, IP nem aparelho: só quando aconteceu."""
+    quando = when.astimezone(BRASILIA).strftime("%d/%m/%Y às %H:%M")
+    return OutgoingEmail(
+        to=email,
+        kind="data_exported",
+        subject="Seus dados do Sinalume foram baixados",
+        body=(
+            f"Os dados da sua conta foram baixados em {quando} (horário de Brasília).\n"
+            f"Se não foi você, entre em {public_url}/conta, saia de todos os aparelhos e troque a senha."
         ),
     )

@@ -64,7 +64,7 @@ Regra prática: ML no laço de tempo real; LLMs e agentes onde alguns centésimo
 **O caminho em tempo real é um pipeline, não um agente.** Sinais → classificador → LLM → frase, com **uma** chamada de LLM de entrada e saída fixas: entra a glosa validada pelo alfabeto, sai a frase validada por um schema. Não há ferramentas nem decisões do modelo sobre o que fazer a seguir.
 
 - **Glosa → português fluente:** o classificador devolve palavras soltas ("EU IR MERCADO AMANHÃ") e o LLM monta a frase natural. Recomendação provisória de modelo: `gpt-6.2-sol` com `reasoning_effort` `low` (0 erros de sentido nas rodadas 2 e 3 do spike, p95 de 1,3 a 1,4 s, cerca de US$ 1,09 por mil frases). Fica provisória até alguém fluente em Libras revisar as frases esperadas. Detalhes em [docs/ai-and-translation.md](../docs/ai-and-translation.md).
-- **Na videochamada,** o worker do LiveKit Agents (em `agent/`, fora da API) cuida desse pipeline em tempo real.
+- **Na videochamada,** cada aparelho transcreve e reconhece no próprio lado e manda as legendas pelo canal de dados da sala. Um worker do LiveKit Agents no servidor ficou fora do MVP (`docs/architecture.md`).
 
 **Agentes com ferramentas entram só fora da conversa:**
 
@@ -152,12 +152,12 @@ Cada item diz do que depende. Itens sem dependência podem andar em paralelo.
    - **Validação com pessoas surdas:** começar o contato (associações locais ou o curso de Letras-Libras).
 2. **Módulo `signs/`:** MediaPipe no navegador, landmarks por WebSocket e o classificador carregado com checksum. Depende do spike Libras → texto (1).
 3. **Módulo `translation/`** (glosa → frase) (feito, `docs/ai-and-translation.md`): rota, teto de gasto e "Montar frase" na tela Sinalizar. Falta rodar a avaliação com crédito na conta do LLM e a revisão das frases esperadas por alguém fluente em Libras.
-4. **Tela de conversa com os dois lados, local.** Depende de 2 e 3.
-5. **`tts/` com o Piper** (opcional para o MVP). Depende de 3.
+4. **Tela de conversa com os dois lados, local** (feito, `docs/architecture.md`).
+5. **`tts/` com o Piper** (feito, `docs/architecture.md`): a frase montada é lida em voz alta no Sinalizar e na Conversa, com a opção "Voz da frase" para desligar.
 6. **MFA** (feito, Etapa 2 de [docs/machine-learning.md](../docs/machine-learning.md)): TOTP com códigos de recuperação, opcional para `USER` e obrigatório para `ADMIN` e `REVIEWER`. Ver `docs/architecture.md`.
-7. **Videochamada:** `rooms/` (tokens do LiveKit), `agent/` (worker), webhooks com assinatura validada e o front com a chamada. Depende de 4 e 6. A etapa A (chamada de vídeo entre duas pessoas, com convite por link, tokens de uma sala só, webhook assinado e tela Chamada) está feita: `docs/architecture.md`. A etapa B (legendas da fala e dos sinais dentro da chamada, pelo canal de dados da sala) também: `docs/architecture.md`. Falta o `agent/`.
+7. **Videochamada:** `rooms/` (tokens do LiveKit), `agent/` (worker), webhooks com assinatura validada e o front com a chamada. Depende de 4 e 6. A etapa A (chamada de vídeo entre duas pessoas, com convite por link, tokens de uma sala só, webhook assinado e tela Chamada) está feita: `docs/architecture.md`. A etapa B (legendas da fala e dos sinais dentro da chamada, pelo canal de dados da sala) também: `docs/architecture.md`. O `agent/` (worker no servidor) saiu do MVP: as legendas já funcionam sem ele, e ele faria o áudio de todas as chamadas passar pelo servidor (`docs/architecture.md`).
 8. **`dataset/`, consentimento, fluxo de menores e armazenamento no R2** (se houver coleta), com a **retenção agendada** (`DATA_RETENTION_DAYS`). Depende de 1 (definir o dataset) e de 6.
-9. **Esqueci a senha (telas: feitas, `docs/architecture.md`), termos e política de privacidade revisados juridicamente, licença do projeto.** A licença depende das respostas do LAViD (`docs/adr/004-avatar-vlibras-em-origem-isolada.md`). Item pequeno junto: acrescentar a lista de senhas do SecLists na tela `/creditos`.
+9. **Esqueci a senha (telas: feitas, `docs/architecture.md`), termos e política de privacidade revisados juridicamente, licença do projeto.** A licença depende das respostas do LAViD (`docs/adr/004-avatar-vlibras-em-origem-isolada.md`). A lista de senhas do SecLists já aparece na tela `/creditos`.
 10. **Deploy** (VPS, nginx e Cloudflare), conforme a seção "Deploy e borda" do `docs/security.md`, com **semgrep e trivy no CI** e os **alertas** de picos de 401/403 e de gasto com LLM. Depende de 6, 7 e 9.
 
 As pendências de segurança (retenção, semgrep, trivy e alertas) também estão listadas em `docs/security.md`, em "Pendências conhecidas".

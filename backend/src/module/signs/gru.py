@@ -107,6 +107,28 @@ def _carregar_gru(path: Path, arq: dict) -> GRU:
 
 
 @dataclass(frozen=True)
+class Licenca:
+    fonte: str
+    nome: str
+    licenca: str
+    registro: str
+
+
+def _licencas(valor: object) -> tuple[Licenca, ...]:
+    if valor is None:
+        return ()
+    if not isinstance(valor, list) or len(valor) > 32:
+        raise ModeloInvalido("signs.json com licenças inválidas")
+    saida = []
+    for item in valor:
+        campos = ("fonte", "nome", "licenca", "registro")
+        if not isinstance(item, dict) or not all(isinstance(item.get(c), str) and len(item[c]) <= 300 for c in campos):
+            raise ModeloInvalido("signs.json com licenças inválidas")
+        saida.append(Licenca(*(item[c] for c in campos)))
+    return tuple(saida)
+
+
+@dataclass(frozen=True)
 class Previsao:
     sinal: str | None
     """O sinal reconhecido, ou None ("nenhum sinal", inclusive abaixo do limite)."""
@@ -126,6 +148,8 @@ class Classificador:
     versao_normalizacao: int
     versao_rosto: int
     ao_vivo: dict
+    licencas: tuple[Licenca, ...] = ()
+    """As fontes de dados do treino e as licenças (`training/src/treino/fontes.py`)."""
 
     @property
     def n_atributos(self) -> int:
@@ -173,4 +197,5 @@ def carregar(pasta: Path) -> Classificador:
     return Classificador(
         maos, rosto, classes, nenhum, w, limite, n_quadros,
         int(meta["versao_normalizacao"]), int(meta["versao_rosto"]), dict(meta.get("ao_vivo", {})),
+        _licencas(meta.get("licencas")),
     )

@@ -4,6 +4,7 @@
  * localStorage, sessionStorage ou console, e somem ao sair da tela.
  */
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 
 import {
   ativarMfa,
@@ -16,6 +17,7 @@ import {
   type EstadoMfa,
 } from "../api/auth";
 import { mensagemDeErro } from "../api/mensagens";
+import { ROTAS } from "../routes";
 import { useSessao } from "../sessao/Sessao";
 import { Botao } from "../ui/Botao";
 import { Campo } from "../ui/Campo";
@@ -346,6 +348,9 @@ export function Seguranca() {
         {aviso ? <Status tipo="sucesso">{aviso}</Status> : null}
         {conteudo}
         {erro ? <Status tipo="erro">{erro}</Status> : null}
+        <p>
+          <Link to={ROTAS.conta}>Voltar para Conta</Link>
+        </p>
       </div>
     </AppLayout>
   );

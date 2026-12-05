@@ -7,8 +7,13 @@
 - O mapa NFC → nome exato do sinal vem do manifesto versionado dos bundles (não precisa dos bundles).
 - O classificador de sinais (SIGNS_MODEL_DIR) é exportado do treino (`python -m treino.exportar_signs`):
   dois `.npz` só com arrays, lidos sem pickle, e o `signs.json` (docs/machine-learning.md).
+- A voz do Piper (PIPER_MODEL_DIR) é um `.onnx` com o `.onnx.json`, conferidos como os outros.
+- Os `.task` do MediaPipe (MEDIAPIPE_MODEL_DIR), só com SIGNS_LIVE_ENABLED: lidos para a memória e
+  conferidos pelo SHA-256 dos próprios bytes; cada sessão de /signs/ao-vivo cria os modelos dela daqui.
 """
 
+import hashlib
+import hmac
 import logging
 import threading
 import unicodedata
@@ -30,6 +35,11 @@ VLIBRAS_PACKAGE_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-translator-1.3.3-p
 # Nomes dos 23.397 sinais (bundles) do VLibras. 90 estão em NFD; a glosa precisa do nome exato.
 BUNDLES_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-bundles-2018.3.1-BR.sha256"
 SIGNS_MANIFEST = safe_load.CHECKSUMS_DIR / "signs.sha256"
+# Voz do Piper (ONNX, sem pickle) e a configuração dela.
+PIPER_MANIFEST = safe_load.CHECKSUMS_DIR / "piper-pt_BR-faber-medium.sha256"
+PIPER_VOICE_FILE = "pt_BR-faber-medium.onnx"
+# Os mesmos .task do treino e do navegador (src/web/frontend.py serve os mesmos arquivos).
+MEDIAPIPE_MANIFEST = safe_load.CHECKSUMS_DIR / "mediapipe-tasks.sha256"
 
 
 class ModelLoadError(RuntimeError):
@@ -48,6 +58,12 @@ class ModelRegistry:
     translator_lock: threading.Lock = field(default_factory=threading.Lock, compare=False)
     # Classificador de sinais (src/module/signs/gru.py); None só nos testes que não usam sinais.
     signs: Any = None
+    # Voz do Piper (src/module/tts/); None com TTS_ENABLED=false e nos testes que não usam a voz.
+    tts: Any = None
+    # O fonemizador (espeak-ng) tem estado global em C: uma síntese por vez.
+    tts_lock: threading.Lock = field(default_factory=threading.Lock, compare=False)
+    # Bytes dos .task do MediaPipe (nome → conteúdo); None com SIGNS_LIVE_ENABLED=false.
+    mediapipe: Mapping[str, bytes] | None = None
 
 
 def load_bundle_index(manifest: Path = BUNDLES_MANIFEST) -> dict[str, str]:
@@ -72,6 +88,35 @@ def _create_signs(model_dir: Path) -> Any:
         return carregar(model_dir)
     except ModeloInvalido as exc:
         raise ModelLoadError(f"Sinais: {exc}") from exc
+
+
+def load_mediapipe_tasks(model_dir: Path, manifest: Path = MEDIAPIPE_MANIFEST) -> dict[str, bytes]:
+    """Os 3 .task na memória, cada um conferido pelo SHA-256 dos bytes lidos (sem janela entre conferir e
+    carregar). Falta ou diferença impede o startup."""
+    from src.module.signs.extrator import TAREFAS
+
+    try:
+        expected = safe_load.read_manifest(manifest)
+    except (OSError, safe_load.ChecksumError) as exc:
+        raise ModelLoadError("MediaPipe: manifesto inválido") from exc
+    tasks: dict[str, bytes] = {}
+    for name in TAREFAS:
+        digest = expected.get(name)
+        path = model_dir / name
+        if digest is None or not path.is_file():
+            raise ModelLoadError(f"MediaPipe: {name} não encontrado")
+        data = path.read_bytes()
+        if not hmac.compare_digest(hashlib.sha256(data).hexdigest(), digest):
+            raise ModelLoadError(f"MediaPipe: checksum de {name} não confere")
+        tasks[name] = data
+    return tasks
+
+
+def _create_tts(model_dir: Path) -> Any:
+    from piper import PiperVoice
+
+    voice_file = model_dir / PIPER_VOICE_FILE
+    return PiperVoice.load(voice_file, config_path=voice_file.with_name(voice_file.name + ".json"))
 
 
 def _vlibras_package_dir() -> Path:
@@ -143,10 +188,25 @@ def load_models(settings: Settings) -> ModelRegistry:
     signs = _create_signs(settings.SIGNS_MODEL_DIR)
     logger.info("Classificador de sinais carregado de %s", _shown(settings.SIGNS_MODEL_DIR))
 
+    tts = None
+    if settings.TTS_ENABLED:
+        _verify(settings.PIPER_MODEL_DIR, PIPER_MANIFEST, "Voz (Piper)")
+        tts = _create_tts(settings.PIPER_MODEL_DIR)
+        logger.info("Voz carregada de %s", _shown(settings.PIPER_MODEL_DIR))
+    else:
+        logger.info("Voz desligada (TTS_ENABLED=false)")
+
+    mediapipe = None
+    if settings.SIGNS_LIVE_ENABLED:
+        mediapipe = load_mediapipe_tasks(settings.MEDIAPIPE_MODEL_DIR)
+        logger.info("MediaPipe para a extração no servidor carregado de %s", _shown(settings.MEDIAPIPE_MODEL_DIR))
+
     return ModelRegistry(
         whisper=whisper,
         translator=translator,
         neural_enabled=settings.VLIBRAS_NEURAL_ENABLED,
         bundle_index=bundle_index,
         signs=signs,
+        tts=tts,
+        mediapipe=mediapipe,
     )

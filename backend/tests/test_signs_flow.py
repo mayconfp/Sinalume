@@ -293,3 +293,125 @@ async def test_rate_limit_por_usuario(auth_app, modelo, esperado, overrides):
         await active_user(http, auth_app)
         codigos = [(await post_sinal(http, corpo(_x(esperado)))).status_code for _ in range(3)]
     assert codigos == [200, 200, 429]
+
+
+# --- pesos para classificar no aparelho (seção 13) -----------------------------------------------------
+
+import dataclasses  # noqa: E402
+
+from scripts import exportar_pesos_web  # noqa: E402
+from src.module.signs import pesos_web  # noqa: E402
+
+CC_BY = gru.Licenca("minds", "MINDS-Libras", "CC-BY-4.0", "https://doi.org/10.5281/zenodo.2667329")
+
+
+def _com_licencas(modelo: gru.Classificador, *licencas: gru.Licenca) -> gru.Classificador:
+    return dataclasses.replace(modelo, licencas=licencas)
+
+
+def _ler_sgw1(dados: bytes) -> tuple[tuple, dict, np.ndarray]:
+    cab = pesos_web.CABECALHO.unpack_from(dados)
+    inicio = pesos_web.CABECALHO.size
+    meta = json.loads(dados[inicio : inicio + cab[-1]].decode("utf-8"))
+    pesos_inicio = inicio + cab[-1] + (-(inicio + cab[-1]) % 4)
+    return cab, meta, np.frombuffer(dados, dtype="<f4", offset=pesos_inicio)
+
+
+def test_fixture_do_navegador_e_o_que_o_gerador_produz():
+    texto = exportar_pesos_web.gerar()
+    assert (exportar_pesos_web.DESTINO / exportar_pesos_web.JSON).read_text(encoding="utf-8") == texto
+
+
+def test_arquivo_sgw1_tem_os_pesos_exatos_na_ordem_fixa(modelo):
+    dados = pesos_web.montar(_com_licencas(modelo, CC_BY))
+    assert dados == pesos_web.montar(_com_licencas(modelo, CC_BY))  # determinístico
+    cab, meta, pesos = _ler_sgw1(dados)
+    assert cab[:5] == (b"SGW1", 1, modelo.versao_normalizacao, modelo.versao_rosto, modelo.n_quadros)
+    assert meta["classes"] == list(modelo.classes) and meta["nenhum"] == modelo.nenhum
+    assert meta["maos"] == {"oculto": 6, "camadas": 2, "n_atributos": 101}
+    assert "MINDS-Libras (CC-BY-4.0" in meta["atribuicao"]
+    esperados = np.concatenate([a.astype("<f4").ravel() for g in (modelo.maos, modelo.rosto) for a in pesos_web._arrays(g)])
+    np.testing.assert_array_equal(pesos, esperados)
+
+
+@pytest.mark.parametrize(
+    ("licencas", "pode"),
+    [
+        ((), False),  # sem licença registrada (o fixture)
+        ((CC_BY,), True),
+        ((CC_BY, gru.Licenca("cc0", "X", "CC0-1.0", "r")), True),
+        ((CC_BY, gru.Licenca("popsign", "PopSign", "CC-BY-NC-4.0", "r")), False),
+        ((gru.Licenca("proprio", "Sinalume", "dado-de-usuario", "r"),), False),
+    ],
+)
+def test_so_licencas_redistribuiveis_vao_ao_navegador(modelo, licencas, pode):
+    assert pesos_web.pode_ir_ao_navegador(_com_licencas(modelo, *licencas)) is pode
+
+
+def test_signs_json_com_licencas_malformadas_e_recusado(copia):
+    meta = json.loads((copia / "signs.json").read_text(encoding="utf-8"))
+    meta["licencas"] = [{"fonte": "x", "nome": 1, "licenca": "CC-BY-4.0", "registro": "r"}]
+    (copia / "signs.json").write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(gru.ModeloInvalido, match="licenças"):
+        gru.carregar(copia)
+
+
+@pytest.fixture
+async def pesos_client(auth_app, modelo):
+    from tests.auth_support import active_user
+
+    auth_app.state.models = ModelRegistry(
+        whisper=None, translator=None, neural_enabled=False, bundle_index={}, signs=_com_licencas(modelo, CC_BY)
+    )
+    async with make_client(auth_app) as http:
+        await active_user(http, auth_app)
+        yield http
+
+
+@requires_db
+async def test_pesos_entregues_com_login_sem_cache(pesos_client, modelo, caplog):
+    caplog.set_level("INFO", logger="src.signs")
+    response = await pesos_client.get("/signs/pesos")
+    assert response.status_code == 200
+    assert response.content == pesos_web.montar(_com_licencas(modelo, CC_BY))
+    assert response.headers["content-type"] == "application/octet-stream"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert all("SGW1" not in rec.getMessage() for rec in caplog.records)
+
+
+@requires_db
+async def test_pesos_sem_login_da_401(auth_app, modelo):
+    auth_app.state.models = ModelRegistry(
+        whisper=None, translator=None, neural_enabled=False, bundle_index={}, signs=_com_licencas(modelo, CC_BY)
+    )
+    async with make_client(auth_app) as http:
+        assert (await http.get("/signs/pesos")).status_code == 401
+
+
+@requires_db
+async def test_pesos_de_modelo_sem_licenca_liberada_da_404(signs_client):
+    response = await signs_client.get("/signs/pesos")  # o fixture não tem licença registrada
+    assert response.status_code == 404
+    assert b"SGW1" not in response.content
+
+
+@requires_db
+@pytest.mark.parametrize("auth_settings_overrides", [{"SIGNS_BROWSER_ENABLED": False}])
+async def test_pesos_com_o_recurso_desligado_da_404(pesos_client):
+    assert (await pesos_client.get("/signs/pesos")).status_code == 404
+
+
+@requires_db
+@pytest.mark.parametrize("auth_settings_overrides", [{"SIGNS_WEIGHTS_RATE_LIMIT": "2/hour"}])
+async def test_pesos_tem_limite_proprio(pesos_client):
+    codigos = [(await pesos_client.get("/signs/pesos")).status_code for _ in range(3)]
+    assert codigos == [200, 200, 429]
+
+
+@requires_db
+async def test_pesos_nao_aceitam_post_nem_parametro_de_caminho(pesos_client):
+    from tests.auth_support import csrf
+
+    assert (await pesos_client.post("/signs/pesos", headers=csrf(pesos_client))).status_code == 405
+    assert (await pesos_client.get("/signs/pesos/../../.env")).status_code == 404

@@ -34,7 +34,7 @@ class WorkerFalso extends EventTarget {
 
 /** O worker fica pronto, processa quadros por 600 ms e manda um sinal (como em Sinalizar.test). */
 function sinalDoWorker(worker: WorkerFalso) {
-  worker.responder({ tipo: "pronto" });
+  worker.responder({ tipo: "pronto", delegado: "CPU" });
   let agora = 1_000;
   const relogio = vi.spyOn(performance, "now").mockImplementation(() => agora);
   const nan = () => Float32Array.of(Number.NaN, Number.NaN, Number.NaN, Number.NaN);
@@ -42,7 +42,7 @@ function sinalDoWorker(worker: WorkerFalso) {
     agora = 1_000 + i * 30;
     worker.responder({
       tipo: "processado", maos: true, corpo: true, bracos: true, rosto: false,
-      pontos: new Float32Array(TAMANHO_PONTOS).fill(Number.NaN), cabeca: nan().subarray(0, 3), recorte: nan(),
+      pontos: new Float32Array(TAMANHO_PONTOS).fill(Number.NaN), cabeca: nan().subarray(0, 3), recorte: nan(), tempos: Float32Array.of(20, 10, Number.NaN),
     });
   }
   relogio.mockRestore();
@@ -214,7 +214,7 @@ describe("legendas na chamada", () => {
     await userEvent.click(screen.getByRole("button", { name: "Reconhecer meus sinais" }));
     expect(getUserMedia).not.toHaveBeenCalled();
     expect(sala.localParticipant.camera.clone).toHaveBeenCalledTimes(1);
-    expect(WorkerFalso.ultimo?.enviadas).toEqual([{ tipo: "iniciar" }]);
+    expect(WorkerFalso.ultimo?.enviadas).toEqual([{ tipo: "iniciar" }, { tipo: "servidor", usar: true }]);
     await userEvent.click(screen.getByRole("button", { name: "Parar de reconhecer" }));
     expect(sala.localParticipant.camera.clones[0]?.stop).toHaveBeenCalled();
     expect(sala.localParticipant.camera.stop).not.toHaveBeenCalled();
@@ -241,6 +241,41 @@ describe("legendas na chamada", () => {
     });
     expect(lidas()[1]).toEqual({ v: 1, tipo: "glosa", texto: "CAFE" });
     expect(await screen.findByText("Não deu para montar a frase. Foram enviados os sinais.")).toBeInTheDocument();
+  });
+
+  it("o palpite aparece só aqui: só o sinal final vai ao outro lado", async () => {
+    rotas();
+    const sala = await naSala();
+    await userEvent.click(screen.getByRole("button", { name: "Reconhecer meus sinais" }));
+    const worker = WorkerFalso.ultimo;
+    if (worker === null) throw new Error("worker não criado");
+    worker.responder({ tipo: "pronto", delegado: "CPU" });
+    let agora = 1_000;
+    const relogio = vi.spyOn(performance, "now").mockImplementation(() => agora);
+    const nan = () => Float32Array.of(Number.NaN, Number.NaN, Number.NaN, Number.NaN);
+    for (let i = 0; i <= 20; i++) {
+      agora = 1_000 + i * 30;
+      worker.responder({
+        tipo: "processado", maos: true, corpo: true, bracos: true, rosto: false,
+        pontos: new Float32Array(TAMANHO_PONTOS).fill(Number.NaN), cabeca: nan().subarray(0, 3), recorte: nan(), tempos: Float32Array.of(20, 10, Number.NaN),
+      });
+    }
+    relogio.mockRestore();
+    worker.responder({ tipo: "palpite", sinal: "CAFE" });
+    expect(screen.getByText("CAFE?")).toBeInTheDocument();
+    expect(sala.localParticipant.publicadas).toHaveLength(0);
+    worker.responder({
+      tipo: "classificado", sinal: "CAFE", candidatos: [{ sinal: "CAFE", probabilidade: 0.9 }], quadros: 40, duracaoMs: 1300, ms: 9,
+    });
+    await waitFor(() => {
+      expect(sala.localParticipant.publicadas).toHaveLength(1);
+    });
+    expect(decodificarLegenda(sala.localParticipant.publicadas[0]?.dados ?? new Uint8Array(), TOPICO_LEGENDA)).toEqual({
+      v: 1,
+      tipo: "sinal",
+      texto: "CAFE",
+    });
+    expect(screen.queryByText("CAFE?")).toBeNull();
   });
 
   it("nada das legendas vai para o storage", async () => {

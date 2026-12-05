@@ -62,6 +62,18 @@ export class Segmentador {
     return parado || longo ? this.fechar() : null;
   }
 
+  /** O sinal em andamento até agora, com a folga antes, para o palpite (docs/machine-learning.md); null
+   * fora de um sinal ou com poucos quadros ativos. Não muda o estado. */
+  parcial(): Janela | null {
+    if (this.inicio === null || this.ativos < MIN_QUADROS_ATIVOS) return null;
+    const de = this.inicio - AO_VIVO.folga_s * 1000;
+    return juntar(
+      this.quadros.filter((q) => q.tMs >= de),
+      this.largura,
+      this.altura,
+    );
+  }
+
   /** Esquece tudo (câmera parada, aba oculta). */
   reiniciar(): void {
     this.quadros = [];

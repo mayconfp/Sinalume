@@ -56,6 +56,13 @@ MEDIAPIPE_URLS = {
     "face_landmarker.task": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
 }
 
+# Voz do Piper (docs/architecture.md): faber, pt-BR, qualidade média. Dados CC0, modelo
+# treinado a partir do Hi-Fi TTS (CC BY 4.0), repositório de vozes MIT. Revisão fixada no Hugging Face.
+PIPER_REPO = "rhasspy/piper-voices"
+PIPER_REVISION = "0e65c26a78e9a841beb05f417d0240aca74d38cb"
+PIPER_PATH = "pt/pt_BR/faber/medium"
+PIPER_DEST = MODELS_DIR / "piper-pt_BR-faber-medium"
+
 _POINTER = re.compile(r"oid sha256:([0-9a-f]{64})\s+size (\d+)")
 _FORBIDDEN = set('<>:"|?*\\') | {chr(c) for c in range(32)}
 
@@ -202,6 +209,20 @@ def whisper_fetcher(names: list[str], staging: Path) -> dict[str, str]:
     for name in names:
         try:
             hf_hub_download(WHISPER_REPO, name, revision=WHISPER_REVISION, local_dir=staging)
+        except Exception as exc:  # noqa: BLE001
+            failures[name] = f"download falhou ({type(exc).__name__})"
+    return failures
+
+
+def piper_fetcher(names: list[str], staging: Path) -> dict[str, str]:
+    """A voz do Piper na revisão fixada. O SHA-256 é conferido por sync_files."""
+    from huggingface_hub import hf_hub_download
+
+    failures = {}
+    for name in names:
+        try:
+            downloaded = hf_hub_download(PIPER_REPO, f"{PIPER_PATH}/{name}", revision=PIPER_REVISION, local_dir=staging)
+            os.replace(downloaded, staging / name)
         except Exception as exc:  # noqa: BLE001
             failures[name] = f"download falhou ({type(exc).__name__})"
     return failures
@@ -434,6 +455,20 @@ def run_mediapipe(seed_root: Path | None) -> Report:
                       _seed(seed_root, MEDIAPIPE_DEST), 30_000_000)
 
 
+def run_piper(seed_root: Path | None) -> Report:
+    expected = safe_load.read_manifest(registry.PIPER_MANIFEST)
+    report = sync_files("Voz Piper pt_BR-faber-medium", PIPER_DEST, expected, piper_fetcher,
+                        _seed(seed_root, PIPER_DEST), 100_000_000)
+    (PIPER_DEST.parent / f"{PIPER_DEST.name}.SOURCE.txt").write_text(
+        f"Fonte: https://huggingface.co/{PIPER_REPO}\nRevisão: {PIPER_REVISION}\nCaminho: {PIPER_PATH}\n"
+        "Licença: voz faber com dados CC0, treinada a partir do Hi-Fi TTS (CC BY 4.0); repositório MIT.\n"
+        f"Manifesto: backend/src/ml/checksums/{registry.PIPER_MANIFEST.name}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return report
+
+
 def _seed(seed_root: Path | None, dest: Path) -> Path | None:
     if seed_root is None:
         return None
@@ -479,7 +514,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="baixa o modelo neural (padrão: VLIBRAS_NEURAL_ENABLED)")
     parser.add_argument("--seed-from", type=Path, default=None,
                         help="pasta local de onde copiar arquivos que batam com o checksum")
-    parser.add_argument("--only", choices=["whisper", "tagger", "neural", "bundles", "player", "mediapipe"], action="append",
+    parser.add_argument("--only", choices=["whisper", "tagger", "neural", "bundles", "player", "mediapipe", "piper"], action="append",
                         help="baixa só os itens indicados (ex.: --only player no CI, sem os 0,7 GB de modelos)")
     args = parser.parse_args(argv)
 
@@ -525,6 +560,8 @@ def main(argv: list[str] | None = None) -> int:
         reports.append(_guard("Player VLibras (build Unity)", lambda: run_player(seed_root)))
     if wanted("mediapipe"):
         reports.append(_guard("MediaPipe (.task)", lambda: run_mediapipe(seed_root)))
+    if wanted("piper"):
+        reports.append(_guard("Voz Piper pt_BR-faber-medium", lambda: run_piper(seed_root)))
 
     print_summary(reports)
     return 0 if all(r.ok for r in reports) else 1

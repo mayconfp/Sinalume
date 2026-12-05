@@ -92,12 +92,30 @@ class ResetPasswordIn(_In):
     new_password: NewPassword
 
 
-class ChangePasswordIn(_In):
+class _StepUpFactorIn(_In):
+    """Reautenticação de ação sensível (docs/architecture.md): com o MFA ativo, o service exige
+    um dos dois (código do app ou de recuperação); aqui só se recusa mandar os dois."""
+
+    code: TotpCode | None = None
+    recovery_code: RecoveryCode | None = None
+
+    @model_validator(mode="after")
+    def _at_most_one_factor(self):
+        if self.code is not None and self.recovery_code is not None:
+            raise ValueError("informe só um: o código do aplicativo ou um código de recuperação")
+        return self
+
+
+class ChangePasswordIn(_StepUpFactorIn):
     current_password: CurrentPassword
     new_password: NewPassword
 
 
-class DeleteAccountIn(_In):
+class DeleteAccountIn(_StepUpFactorIn):
+    password: CurrentPassword
+
+
+class ExportAccountIn(_StepUpFactorIn):
     password: CurrentPassword
 
 
@@ -172,9 +190,48 @@ class UserOut(BaseModel):
     created_at: datetime
 
 
+class ExportAccountOut(BaseModel):
+    email: str
+    role: UserRole
+    created_at: datetime
+    email_verified_at: datetime | None
+    terms_version: str
+    terms_accepted_at: datetime
+    adult_declared_at: datetime
+    mfa_enabled_at: datetime | None
+
+
+class ExportCallOut(BaseModel):
+    call_id: uuid.UUID
+    role: str
+    created_at: datetime
+    joined_at: datetime | None
+    left_at: datetime | None
+    ended_at: datetime | None
+
+
+class ExportEventOut(BaseModel):
+    action: str
+    created_at: datetime
+
+
+class AccountExportOut(BaseModel):
+    """Tudo o que o Sinalume guarda da pessoa (LGPD, art. 18), sem hashes, segredos nem IDs internos de
+    sessão. Áudio, vídeo, transcrições e sinais não aparecem porque nunca são guardados."""
+
+    exported_at: datetime
+    account: ExportAccountOut
+    sessions: list["SessionOut"]
+    calls: list[ExportCallOut]
+    events: list[ExportEventOut]
+
+
 class SessionOut(BaseModel):
     id: uuid.UUID
     created_at: datetime
     last_used_at: datetime | None
     device_label: str | None
     current: bool
+
+
+AccountExportOut.model_rebuild()

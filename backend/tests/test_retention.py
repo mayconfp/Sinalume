@@ -14,12 +14,13 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from scripts import purge_deleted_accounts as accounts_script
 from scripts import purge_expired as script
 from src.core.kv import MemoryStore
 from src.db import retention
 from src.db.retention import PurgeResult, purge_expired, retention_loop, run_once
 from src.db.session import DatabaseSessionManager
-from tests.conftest import TEST_DATABASE_URL, make_settings, requires_db
+from tests.conftest import TEST_DATABASE_MIGRATION_URL, TEST_DATABASE_URL, make_settings, requires_db
 
 DAYS = 30
 
@@ -233,3 +234,45 @@ def test_script_roda_com_o_usuario_da_api(seeded, monkeypatch, capsys):
     monkeypatch.delenv("DATA_RETENTION_DAYS", raising=False)
     assert script.main([], env_file=None) == 0
     assert capsys.readouterr().out == "Retenção de 30 dias: 3 sessões, 1 tokens e 1 chamadas removidos.\n"
+
+
+# --- Contas excluídas (scripts/purge_deleted_accounts, com o usuário dono) -------------------------
+
+
+@pytest.mark.parametrize("value", ["0", "366", "trinta"])
+def test_script_de_contas_recusa_prazo_invalido(value, capsys):
+    assert accounts_script.main(["--days", value], env_file=None) == 2
+    assert "Erro" in capsys.readouterr().err
+
+
+def test_script_de_contas_exige_o_usuario_dono(monkeypatch, capsys):
+    monkeypatch.delenv("DATABASE_MIGRATION_URL", raising=False)
+    assert accounts_script.main([], env_file=None) == 2
+    assert "DATABASE_MIGRATION_URL" in capsys.readouterr().err
+
+
+@requires_db
+def test_script_de_contas_remove_so_as_excluidas_ha_mais_do_prazo(owner_engine, clean_db, monkeypatch, capsys):
+    async def prepare() -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+        async with owner_engine.begin() as conn:
+            old, recent, active = await _user(conn), await _user(conn), await _user(conn)
+            await conn.execute(
+                text("UPDATE users SET deleted_at = now() - make_interval(days => 31), status = 'DISABLED' WHERE id = :id"),
+                {"id": old},
+            )
+            await conn.execute(
+                text("UPDATE users SET deleted_at = now() - make_interval(days => 2), status = 'DISABLED' WHERE id = :id"),
+                {"id": recent},
+            )
+        return old, recent, active
+
+    async def remaining() -> set[uuid.UUID]:
+        async with owner_engine.connect() as conn:
+            return set((await conn.execute(text("SELECT id FROM users"))).scalars())
+
+    old, recent, active = asyncio.run(prepare())
+    monkeypatch.setenv("DATABASE_MIGRATION_URL", TEST_DATABASE_MIGRATION_URL)
+    monkeypatch.delenv("ACCOUNT_DELETION_GRACE_DAYS", raising=False)
+    assert accounts_script.main([], env_file=None) == 0
+    assert capsys.readouterr().out == "Contas excluídas há mais de 30 dias: 1 removidas de vez.\n"
+    assert asyncio.run(remaining()) == {recent, active}

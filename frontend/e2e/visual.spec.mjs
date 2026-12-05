@@ -2,7 +2,8 @@
  * Visual em qualquer aparelho (docs/architecture.md), no build servido pela API.
  *
  * Cada tela passa pelos 8 tamanhos e pelos 2 temas (claro e escuro). Em cada caso:
- * - nada passa da largura da tela (sem rolagem para o lado);
+ * - nada passa da largura da tela: nem rolagem para o lado, nem elemento cortado na borda direita (a
+ *   barra de navegação é fixa e não cria rolagem, então a borda é conferida elemento por elemento);
  * - o axe (WCAG 2.2 AA, contraste incluído) não acha violação;
  * - fica uma captura em test-results/visual/, para a revisão antes do commit (fora do git).
  *
@@ -48,7 +49,7 @@ async function conferirEmTodosOsTamanhos(page, nome) {
         const nome = (el) => `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}`;
         return { sobra: document.documentElement.scrollWidth - largura, fora: elementos.slice(0, 4).map(nome) };
       });
-      if (sobra > 0) problemas.push(`${caso}: passa ${sobra}px da largura (${fora.join(", ")})`);
+      if (sobra > 0 || fora.length > 0) problemas.push(`${caso}: passa ${sobra}px da largura (${fora.join(", ")})`);
       const axe = await new AxeBuilder({ page }).withTags(TAGS).exclude("iframe").analyze();
       for (const v of axe.violations) {
         problemas.push(`${caso}: ${v.id} em ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
@@ -59,7 +60,7 @@ async function conferirEmTodosOsTamanhos(page, nome) {
   return problemas;
 }
 
-for (const caminho of ["/entrar", "/cadastro"]) {
+for (const caminho of ["/entrar", "/cadastro", "/privacidade"]) {
   test(`visual de ${caminho}`, async ({ page }) => {
     await page.goto(caminho);
     await page.getByRole("heading", { level: 1 }).waitFor();
@@ -95,7 +96,7 @@ test.describe("telas de quem entrou", () => {
     expect(problemas).toEqual([]);
   });
 
-  for (const caminho of ["/falar", "/sinalizar", "/chamada", "/conta/seguranca", "/sobre"]) {
+  for (const caminho of ["/conversa", "/falar", "/sinalizar", "/chamada", "/conta", "/conta/seguranca", "/sobre"]) {
     test(`visual de ${caminho}`, async ({ page }) => {
       await entrar(page, conta);
       await expect(page).toHaveURL(/\/falar$/);

@@ -9,8 +9,12 @@ const API = "http://127.0.0.1:8000";
 
 // Só os caminhos da API vão para o backend, sem prefixo: o cookie de refresh tem Path=/auth.
 // xfwd: manda o IP real em X-Forwarded-For (a API só confia nele vindo de 127.0.0.1).
+// ws: o /signs/ao-vivo é WebSocket (extração no servidor, docs/balanceamento.md).
 const apiProxy = Object.fromEntries(
-  ["/auth", "/speech", "/gloss", "/signs", "/translation", "/rooms", "/assets/mediapipe"].map((path) => [path, { target: API, xfwd: true, changeOrigin: false }]),
+  ["/auth", "/speech", "/gloss", "/signs", "/translation", "/rooms", "/assets/mediapipe"].map((path) => [
+    path,
+    { target: API, xfwd: true, changeOrigin: false, ws: path === "/signs" },
+  ]),
 );
 
 export default defineConfig({

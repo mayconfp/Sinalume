@@ -90,6 +90,9 @@ Motivo e testes: `docs/machine-learning.md`.
 - JWT de acesso com vida curta.
 - Refresh token com rotação a cada uso e revogação. Reuso de um refresh token já trocado revoga a sessão inteira.
 - Bloqueio progressivo contra força bruta no login e no MFA.
+- Ações sensíveis (baixar os próprios dados, trocar a senha, apagar a conta, desligar o MFA e gerar
+  códigos novos) pedem a senha no próprio pedido e, com o MFA ativo, também o segundo fator, com os mesmos
+  bloqueios progressivos. Cada download dos dados é avisado por e-mail, sem nenhum dado exportado nem o IP.
 - Login, cadastro e "esqueci a senha" devolvem a mesma mensagem, em tempo parecido, exista ou não o e-mail.
   Cadastro e "esqueci a senha" respondem depois de um tempo mínimo (`AUTH_MIN_RESPONSE_MS`); o login
   faz o mesmo trabalho nos dois casos.
@@ -158,6 +161,18 @@ Motivo e testes: `docs/machine-learning.md`.
   saem os 3 ângulos: a matriz e a translação não são guardadas. Nunca a malha de 478 pontos, nem imagem
   do rosto, nem embedding que identifique a pessoa.
 - Blendshapes e ângulos da cabeça nunca vão para logs nem para o LLM.
+- Pesos de modelo no navegador (classificar no aparelho, `docs/machine-learning.md`) só de modelo sem
+  dado de usuário e com todas as licenças das fontes numa lista fechada (`LICENCAS_REDISTRIBUIVEIS` em
+  `src/module/signs/pesos_web.py`); entregues só com login e rate limit próprio, sem cache, e lidos no
+  worker por um leitor estrito (formato, versões, dimensões com teto, tamanho exato e valores finitos).
+- Extração dos sinais no servidor (WebSocket `/signs/ao-vivo`, `docs/balanceamento.md`) só quando o
+  aparelho não dá conta e a pessoa não desligou "Usar o servidor quando o aparelho estiver lento", com o
+  aviso fixo junto dessa opção, visível com a câmera ligada. O quadro vai reduzido (até 640 px de lado), em JPEG, pela
+  mesma origem; o servidor confere login, origem, uma conexão por pessoa, sessões por processo
+  (`SIGNS_LIVE_MAX_SESSIONS`), quadros por segundo, tempo ocioso e duração, mensagem de até 64 KB (também
+  no uvicorn) e o JPEG antes de decodificar (mágico, marcadores e dimensões declaradas, contra bomba de
+  descompressão). O quadro existe só na memória, na thread da sessão, e nunca vai para disco, banco ou
+  log; volta só com os números do quadro, conferidos pelo worker antes de usar.
 - Cada fonte de dados tem a licença registrada (`training/src/treino/fontes.py`), e cada modelo
   registra no `modelo.json` as fontes e as licenças usadas. Pesos treinados com fonte NC levam aviso de
   uso não comercial e não são publicados sem a análise da licença.
@@ -199,6 +214,8 @@ Detalhes em `docs/security.md`.
 - Consentimento registrado antes de gravar voz ou imagem.
 - Usuários menores de idade exigem o consentimento de um dos pais ou responsável.
 - Salvar landmarks em vez de vídeo bruto.
+- A imagem da câmera só sai do aparelho para a extração no servidor (seção Machine learning): processada
+  na memória e descartada a cada quadro, sem gravação. A política de privacidade e os termos dizem isso.
 - No navegador, nada do rosto do usuário é guardado: os blendshapes e os ângulos da cabeça vão para o
   classificador e são descartados, como os landmarks das mãos.
 - O consentimento do dataset próprio (webcam e contribuições) cita a expressão facial, além das mãos e

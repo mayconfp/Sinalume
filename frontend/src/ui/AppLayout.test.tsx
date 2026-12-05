@@ -42,8 +42,9 @@ describe("navegação do app (design v2)", () => {
     abrir("/conta/seguranca");
     const nav = await screen.findByRole("navigation", { name: "Principal" });
     const links = within(nav).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual(["Falar", "Sinalizar", "Chamada", "Segurança", "Sobre"]);
-    expect(within(nav).getByRole("link", { name: "Segurança" })).toHaveAttribute("aria-current", "page");
+    expect(links.map((link) => link.textContent)).toEqual(["Conversa", "Falar", "Sinalizar", "Chamada", "Conta", "Sobre"]);
+    // A verificação em duas etapas fica dentro de Conta: o item Conta continua marcado.
+    expect(within(nav).getByRole("link", { name: "Conta" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Falar" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("heading", { level: 1, name: "Verificação em duas etapas" })).toBeInTheDocument();
   });

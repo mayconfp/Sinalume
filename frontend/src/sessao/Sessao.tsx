@@ -7,6 +7,7 @@ import { useNavigate } from "react-router";
 
 import { sair, usuarioAtual, type Usuario } from "../api/auth";
 import { readCsrfToken, setSessionExpiredListener } from "../api/client";
+import { esquecerPesos } from "../api/sinais";
 import { ROTAS } from "../routes";
 
 type Estado = "carregando" | "anonimo" | "logado";
@@ -59,6 +60,11 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
       ativo = false;
     };
   }, [precisaCarregar]);
+
+  // Sem sessão, os pesos do classificador saem da memória da página (seção 14.1 de docs/machine-learning.md).
+  useEffect(() => {
+    if (estado === "anonimo") esquecerPesos();
+  }, [estado]);
 
   useEffect(() => {
     setSessionExpiredListener(() => {

@@ -45,6 +45,12 @@
   display: flex;
 }
 
+/* Itens que só aparecem com espaço (tablet, celular deitado e computador). */
+.itens li.comEspaco,
+.sair.comEspaco {
+  display: none;
+}
+
 .item,
 .sair {
   position: relative;
@@ -150,6 +156,11 @@
 
   .itens li {
     flex: none;
+  }
+
+  .itens li.comEspaco,
+  .sair.comEspaco {
+    display: flex;
   }
 
   .item,

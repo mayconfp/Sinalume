@@ -167,5 +167,10 @@ export function useGravador(aoTerminar: (audio: Blob) => void) {
     [soltarMicrofone],
   );
 
-  return { estado, segundos, erro, iniciar, parar };
+  /** Para sem entregar o áudio e sem erro (a outra pessoa da conversa vai usar a câmera). */
+  const descartarGravacao = useCallback(() => {
+    if (gravador.current || fluxo.current) cancelar(null);
+  }, [cancelar]);
+
+  return { estado, segundos, erro, iniciar, parar, descartar: descartarGravacao };
 }

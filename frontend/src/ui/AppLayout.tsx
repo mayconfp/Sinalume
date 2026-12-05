@@ -12,12 +12,14 @@ import { SeloSinalume } from "./Marca";
  * Casca das telas de quem entrou (docs/architecture.md): abas embaixo no celular em pé, trilho
  * fino só com ícones no tablet e no celular deitado, trilho com nomes no computador. Só aparecem as telas que existem: nada de link para tela que ainda não foi feita.
  */
-const ITENS: readonly { rota: string; nome: string; icone: NomeIcone }[] = [
+const ITENS: readonly { rota: string; nome: string; icone: NomeIcone; soComEspaco?: boolean }[] = [
+  { rota: ROTAS.conversa, nome: "Conversa", icone: "traduzindo" },
   { rota: ROTAS.falar, nome: "Falar", icone: "gravar" },
   { rota: ROTAS.sinalizar, nome: "Sinalizar", icone: "sinalizando" },
   { rota: ROTAS.chamada, nome: "Chamada", icone: "camera" },
-  { rota: ROTAS.seguranca, nome: "Segurança", icone: "escudo" },
-  { rota: ROTAS.sobre, nome: "Sobre", icone: "info" },
+  { rota: ROTAS.conta, nome: "Conta", icone: "escudo" },
+  // No celular em pé não cabe: Sobre fica na tela Conta.
+  { rota: ROTAS.sobre, nome: "Sobre", icone: "info", soComEspaco: true },
 ];
 
 interface AppLayoutProps {
@@ -44,7 +46,7 @@ export function AppLayout({ titulo, tituloOculto = false, children }: AppLayoutP
           </span>
           <ul className={styles.itens}>
             {ITENS.map((item) => (
-              <li key={item.rota}>
+              <li key={item.rota} className={cx(item.soComEspaco && styles.comEspaco)}>
                 <NavLink to={item.rota} className={cx(styles.item)}>
                   <Icone nome={item.icone} />
                   <span className={styles.rotulo}>{item.nome}</span>
@@ -52,7 +54,8 @@ export function AppLayout({ titulo, tituloOculto = false, children }: AppLayoutP
               </li>
             ))}
           </ul>
-          <button type="button" className={styles.sair} onClick={() => void sairDaConta()}>
+          {/* No celular em pé, Sair fica na tela Conta (as abas só cabem com cinco itens). */}
+          <button type="button" className={cx(styles.sair, styles.comEspaco)} onClick={() => void sairDaConta()}>
             <Icone nome="sair" />
             <span className={styles.rotulo}>Sair</span>
           </button>

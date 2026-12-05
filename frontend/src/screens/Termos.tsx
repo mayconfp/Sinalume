@@ -33,6 +33,15 @@ export function Termos() {
           <li>Você pode apagar a sua conta quando quiser.</li>
           <li>Neste momento, a conta é só para maiores de 18 anos.</li>
         </ul>
+        <h2 className={styles.subtitulo}>O reconhecimento de sinais</h2>
+        <ul>
+          <li>Para reconhecer os sinais no seu aparelho, o app recebe o modelo de reconhecimento.</li>
+          <li>O modelo é para uso dentro do Sinalume. Não é permitido extrair, copiar ou redistribuir o modelo.</li>
+          <li>
+            Se o seu aparelho estiver lento, a imagem da câmera pode ser processada no nosso servidor, só na memória e
+            sem gravação. Você pode desligar isso na tela; o reconhecimento fica então só no aparelho.
+          </li>
+        </ul>
       </div>
       <p>
         <Link to={ROTAS.cadastro}>Voltar para o cadastro</Link>

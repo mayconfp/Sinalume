@@ -20,8 +20,10 @@ from src.deps import (
     SettingsDep,
 )
 from src.module.auth.schemas import (
+    AccountExportOut,
     ChangePasswordIn,
     DeleteAccountIn,
+    ExportAccountIn,
     ForgotPasswordIn,
     LoginIn,
     LoginOut,
@@ -225,6 +227,22 @@ async def mfa_recovery_codes(
 ) -> MfaRecoveryCodesOut:
     codes = await service.mfa_regenerate_codes(logged.ctx, logged.user, data)
     return MfaRecoveryCodesOut(detail="Códigos novos gerados; os antigos deixaram de valer", recovery_codes=codes)
+
+
+@router.post("/account/export", response_model=AccountExportOut)
+async def export_account(
+    data: ExportAccountIn,
+    logged: LoggedUserDep,
+    _: CsrfDep,
+    service: AuthServiceDep,
+    sender: EmailSenderDep,
+    background: BackgroundTasks,
+    response: Response,
+) -> AccountExportOut:
+    exported = await service.export_account(logged.ctx, logged.user, data)
+    response.headers["Content-Disposition"] = 'attachment; filename="sinalume-meus-dados.json"'
+    _schedule_emails(background, service, sender)
+    return exported
 
 
 @router.get("/sessions", response_model=list[SessionOut])

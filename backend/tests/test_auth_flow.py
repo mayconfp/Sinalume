@@ -4,6 +4,7 @@ import asyncio
 import os
 import statistics
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
@@ -735,3 +736,87 @@ async def test_smtp_entrega_no_mailpit_local():
         found = (await mailpit.get("/api/v1/search", params={"query": f"subject:{marker}"})).json()
         assert found["messages_count"] == 1
         await mailpit.request("DELETE", "/api/v1/messages", json={"IDs": [found["messages"][0]["ID"]]})
+
+
+# --- Exportar os próprios dados (LGPD, art. 18) ---------------------------------------------------
+
+
+async def export(client: httpx.AsyncClient, json: dict | None = None) -> httpx.Response:
+    body = {"password": STRONG_PASSWORD} if json is None else json
+    return await client.post("/auth/account/export", json=body, headers=csrf(client))
+
+
+async def test_exportar_devolve_so_os_proprios_dados_sem_segredos(auth_app, owner_engine):
+    async with make_client(auth_app) as alice, make_client(auth_app) as bob:
+        alice_email = await active_user(alice, auth_app)
+        bob_email = await active_user(bob, auth_app)
+        response = await export(alice)
+        assert response.status_code == 200
+        assert response.headers["content-disposition"] == 'attachment; filename="sinalume-meus-dados.json"'
+        assert response.headers["cache-control"] == "no-store"
+        data = response.json()
+        assert set(data) == {"exported_at", "account", "sessions", "calls", "events"}
+        assert data["account"]["email"] == alice_email
+        assert data["account"]["terms_version"]
+        assert [item["current"] for item in data["sessions"]] == [True]
+        assert {"registered", "email_verified"} <= {event["action"] for event in data["events"]}
+        body = response.text
+        assert bob_email not in body
+        for secret in ("password", "hash", "hmac", "secret", "token", "family", "request_id"):
+            assert secret not in body.lower()
+    alice_id = await user_id_of(owner_engine, auth_app, alice_email)
+    assert await _scalar(
+        owner_engine, "SELECT count(*) FROM audit_events WHERE user_id = :id AND action = 'data_exported'", id=alice_id
+    ) == 1
+
+
+async def test_exportar_sem_sessao_da_401(auth_client):
+    response = await auth_client.post("/auth/account/export", json={"password": STRONG_PASSWORD})
+    assert response.status_code == 401
+
+
+async def test_exportar_exige_a_senha_csrf_e_post(auth_client, auth_app, owner_engine):
+    email = await active_user(auth_client, auth_app)
+    assert (await auth_client.get("/auth/account/export")).status_code == 405
+    no_csrf = await auth_client.post("/auth/account/export", json={"password": STRONG_PASSWORD})
+    assert no_csrf.status_code == 403
+    assert (await export(auth_client, json={})).status_code == 422
+    extra = await export(auth_client, json={"password": STRONG_PASSWORD, "user_id": str(uuid.uuid4())})
+    assert extra.status_code == 422
+    wrong = await export(auth_client, json={"password": "nao-e-a-senha-certa"})
+    assert wrong.status_code == 400
+    assert email not in wrong.text
+    user_id = await user_id_of(owner_engine, auth_app, email)
+    assert await _scalar(
+        owner_engine, "SELECT count(*) FROM audit_events WHERE user_id = :id AND action = 'data_exported'", id=user_id
+    ) == 0
+    assert not [m for m in outbox(auth_app) if m.kind == "data_exported"]
+
+
+async def test_exportar_avisa_por_email_sem_dado_exportado(auth_client, auth_app):
+    email = await active_user(auth_client, auth_app)
+    response = await export(auth_client)
+    assert response.status_code == 200
+    avisos = [m for m in outbox(auth_app) if m.kind == "data_exported"]
+    assert [m.to for m in avisos] == [email]
+    corpo = avisos[0].subject + avisos[0].body
+    assert "horário de Brasília" in corpo and "/conta" in corpo
+    assert email not in corpo  # nem o e-mail exportado vai no corpo (só no destinatário)
+    for proibido in ("127.0.0.1", "testclient", "registered", "sessions", "call"):
+        assert proibido not in corpo
+
+
+@pytest.mark.parametrize("auth_settings_overrides", [{"AUTH_EXPORT_RATE_LIMIT": "50/hour"}])
+async def test_exportar_com_senha_errada_bloqueia_progressivamente(auth_client, auth_app):
+    await active_user(auth_client, auth_app)
+    for _ in range(5):
+        assert (await export(auth_client, json={"password": "nao-e-a-senha-certa"})).status_code == 400
+    locked = await export(auth_client)
+    assert locked.status_code == 429 and int(locked.headers["retry-after"]) > 0
+
+
+@pytest.mark.parametrize("auth_settings_overrides", [{"AUTH_EXPORT_RATE_LIMIT": "2/hour"}])
+async def test_exportar_tem_limite_proprio(auth_client, auth_app):
+    await active_user(auth_client, auth_app)
+    statuses = [(await export(auth_client)).status_code for _ in range(3)]
+    assert statuses == [200, 200, 429]

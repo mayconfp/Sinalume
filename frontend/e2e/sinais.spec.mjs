@@ -70,10 +70,15 @@ test("a câmera liga no clique, o MediaPipe carrega com o CSP real e a câmera �
     m.texto === "INFO: Created TensorFlow Lite XNNPACK delegate for CPU." &&
     m.url.startsWith(`${APP}/assets/vision_wasm_module_internal-`) &&
     m.url.endsWith(".js");
+  // Sem os modelos (ML_PRELOAD=false), GET /signs/pesos responde 503 e o Chrome registra o recurso que falhou;
+  // o app volta ao POST /signs/classificar (docs/machine-learning.md). Só esse 503 exato é aceito.
+  const semPesos = (m) =>
+    m.url === `${APP}/signs/pesos` && m.texto === "Failed to load resource: the server responded with a status of 503 (Service Unavailable)";
   const problemas = consoleMsgs.filter(
     (m) =>
       (m.tipo === "error" || m.tipo === "pageerror" || /Content Security Policy|Trusted Type/i.test(m.texto)) &&
-      !avisoDoMediaPipe(m),
+      !avisoDoMediaPipe(m) &&
+      !semPesos(m),
   );
   expect(problemas).toEqual([]);
   // Nada guardado no navegador

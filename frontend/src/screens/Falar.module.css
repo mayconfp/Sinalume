@@ -155,6 +155,8 @@
 .gravar[data-estado="gravando"]:hover {
   background: var(--palco);
   border-color: var(--palco);
+  /* No tema escuro o --acao-texto é escuro: sobre o palco, o texto é o do palco. */
+  color: var(--palco-texto);
   box-shadow: 0 0 0 4px var(--lume);
 }
 

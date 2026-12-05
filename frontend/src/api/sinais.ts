@@ -1,8 +1,9 @@
 import { z } from "../lib/zod";
+import { MAX_BYTES_PESOS } from "../signs/classificador";
 import { C } from "../signs/constantes";
 import { TAMANHO_TENSOR } from "../signs/mensagens";
 import { N_ATRIBUTOS_TOTAL } from "../signs/normalizar";
-import { request } from "./client";
+import { request, requestBytes } from "./client";
 
 const MAGICO = [0x53, 0x47, 0x4e, 0x31]; // "SGN1"
 const CABECALHO = 12; // <4sHHHH (backend/src/module/signs/service.py)
@@ -41,4 +42,38 @@ export function classificarSinal(tensor: Float32Array, signal?: AbortSignal): Pr
     body: corpoDoSinal(tensor),
     ...(signal ? { signal } : {}),
   });
+}
+
+/** Começa com "SGW1"; o resto é conferido pelo leitor estrito no worker (signs/classificador.ts). */
+export function ehPesos(dados: ArrayBuffer): boolean {
+  const b = new Uint8Array(dados, 0, Math.min(4, dados.byteLength));
+  return b.length === 4 && b[0] === 0x53 && b[1] === 0x47 && b[2] === 0x57 && b[3] === 0x31;
+}
+
+/** Os pesos para classificar no aparelho (docs/machine-learning.md). 404 quando o servidor não libera. */
+export function baixarPesos(signal?: AbortSignal): Promise<ArrayBuffer> {
+  return requestBytes(
+    "/signs/pesos",
+    { tipo: "application/octet-stream", maxBytes: MAX_BYTES_PESOS, formatoOk: ehPesos },
+    { timeoutMs: 30_000, ...(signal ? { signal } : {}) },
+  );
+}
+
+// Os pesos baixados ficam na memória da página durante a sessão (docs/machine-learning.md): trocar de tela
+// ou religar a câmera não baixa de novo. Nunca em localStorage, IndexedDB ou Cache Storage (a resposta é
+// no-store); some ao sair da conta, quando a sessão acaba ou ao recarregar a página.
+let pesosDaSessao: Promise<ArrayBuffer> | null = null;
+
+/** Uma cópia dos pesos da sessão (o worker recebe a cópia transferida; o original fica aqui). */
+export function pesosDaMemoria(): Promise<ArrayBuffer> {
+  const baixando = (pesosDaSessao ??= baixarPesos().catch((erro: unknown) => {
+    pesosDaSessao = null; // falhou (404, rede): a próxima câmera tenta de novo
+    throw erro;
+  }));
+  return baixando.then((dados) => dados.slice(0));
+}
+
+/** Ao sair da conta ou quando a sessão acaba. */
+export function esquecerPesos(): void {
+  pesosDaSessao = null;
 }

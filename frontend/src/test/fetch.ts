@@ -6,10 +6,12 @@ export interface Chamada {
   init: RequestInit;
 }
 
-type Resposta = { status: number; body?: unknown; headers?: Record<string, string> };
+/** `bruto`: corpo binário (ex.: WAV), sem o Content-Type de JSON. */
+type Resposta = { status: number; body?: unknown; bruto?: ArrayBuffer; headers?: Record<string, string> };
 type Rota = Resposta | ((chamada: Chamada) => Resposta | Promise<Resposta>);
 
-export function jsonResponse({ status, body, headers }: Resposta): Response {
+export function jsonResponse({ status, body, bruto, headers }: Resposta): Response {
+  if (bruto !== undefined) return new Response(bruto, { status, headers: headers ?? {} });
   return new Response(body === undefined ? null : JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json", ...headers },

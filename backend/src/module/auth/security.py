@@ -18,6 +18,7 @@ import uuid
 from urllib.parse import urlsplit
 
 from fastapi import Request, Response
+from starlette.requests import HTTPConnection
 
 from src.core.kv import KeyValueStore
 
@@ -66,7 +67,7 @@ def clear_mfa_cookie(response: Response) -> None:
     response.delete_cookie(MFA_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
 
 
-def read_cookie(request: Request, name: str) -> str | None:
+def read_cookie(request: HTTPConnection, name: str) -> str | None:
     value = request.cookies.get(name)
     if not value or len(value) > MAX_COOKIE_LENGTH:
         return None
@@ -193,5 +194,5 @@ async def is_session_denied(kv: KeyValueStore, session_id: uuid.UUID) -> bool:
     return await kv.get(f"deny:sid:{session_id}") is not None
 
 
-def client_ip(request: Request) -> str:
+def client_ip(request: HTTPConnection) -> str:
     return request.client.host if request.client else "desconhecido"

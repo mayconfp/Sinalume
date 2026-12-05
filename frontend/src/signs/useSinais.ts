@@ -1,17 +1,23 @@
 /**
- * Câmera → worker (MediaPipe, recorte e normalização) → API → sinal reconhecido (docs/machine-learning.md).
+ * Câmera → worker (MediaPipe, recorte, normalização e classificação no aparelho) → sinal reconhecido
+ * (docs/machine-learning.md). Sem os pesos no aparelho, o tensor vai à API, como antes.
+ * Com o aparelho lento, o worker passa a extração para o servidor (docs/balanceamento.md), se a pessoa não
+ * desligou "Usar o servidor quando o aparelho estiver lento" (ligado por padrão, só na memória desta tela).
  * - A câmera só é pedida dentro do clique (ligar() é chamado pelo botão), sem áudio, em 640 × 480.
  *   Na chamada, `ligar(fonte)` usa uma cópia (clone) da câmera que a sala já publica, sem pedir de novo.
  * - As tracks param e o worker é encerrado ao desligar, ao desmontar (troca de rota), com a aba oculta,
  *   no pagehide e quando a track termina sozinha.
- * - Só um quadro por vez vai para o worker. Nenhum quadro é guardado; o vídeo só aparece no <video>.
+ * - O próximo quadro só vai para o worker quando ele avisa "livre". Nenhum quadro é guardado; o vídeo só
+ *   aparece no <video>.
  * - Os sinais reconhecidos ficam só no estado da tela.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { classificarSinal, type Classificacao } from "../api/sinais";
+import { readCsrfToken, refreshSession } from "../api/client";
+import { classificarSinal, pesosDaMemoria, type Classificacao } from "../api/sinais";
+import type { Lado } from "./balanceador";
 import { desenharPontos } from "./desenho";
-import { lerDoWorker, type DoWorker, type ParaWorker } from "./mensagens";
+import { lerDoWorker, type Delegado, type DoWorker, type ParaWorker } from "./mensagens";
 import { criarWorker } from "./trustedWorker";
 
 export type EstadoCamera = "desligada" | "pedindo" | "carregando" | "ligada";
@@ -25,15 +31,30 @@ export interface Deteccao {
 /** Painel de diagnóstico (temporário, até produção): quadros por segundo e o rosto analisado. */
 export interface Painel {
   quadrosPorSegundo: number;
+  /** Quadros por segundo que a câmera entrega (com pouca luz, o celular baixa a taxa sozinho). */
+  cameraPorSegundo: number;
   angulos: [number, number, number] | null;
   /** Quadros e duração do último sinal recortado. */
   ultimaJanela: { quadros: number; duracaoMs: number } | null;
+  /** Onde o MediaPipe roda (docs/machine-learning.md). */
+  delegado: Delegado | null;
+  /** Média do tempo de cada modelo por quadro, em ms (null sem medida; rosto null quando não rodou). */
+  tempos: { maos: number; corpo: number; rosto: number | null } | null;
+  /** Onde o sinal é classificado (docs/machine-learning.md) e o tempo da última classificação no aparelho. */
+  classificacao: Lado;
+  msClassificar: number | null;
+  /** Onde os pontos são extraídos (docs/balanceamento.md) e a ida e volta recente ao servidor, em ms. */
+  extracao: Lado;
+  idaEVoltaMs: number | null;
+  preparoMs: number | null;
 }
 
 export const MAX_SINAIS = 20;
-/** Abaixo disso, a janela do sinal fica com poucos quadros (o treino viu ~30 por segundo) e o resultado
- * não tem sentido: o reconhecimento pausa, com aviso, em vez de mandar sinais. Valor inicial, por medida. */
-export const MIN_QUADROS_POR_SEGUNDO = 10;
+/** Abaixo disso, a janela do sinal fica com poucos quadros e o reconhecimento pausa, com aviso, em vez de
+ * mandar sinais. Medido (2026-12-05, docs/machine-learning.md): o modelo em produção, no teste com os vídeos
+ * reamostrados, acerta 88,6% a 30 quadros por segundo, 87,1% a 10, 86,3% a 7,6 e 87,8% a 6,1. O 10 inicial
+ * (sem medida) descartava sinais do celular a 9 e do notebook a 7,6; 6 é o menor valor medido. */
+export const MIN_QUADROS_POR_SEGUNDO = 6;
 
 export function useSinais() {
   const video = useRef<HTMLVideoElement | null>(null);
@@ -48,13 +69,28 @@ export function useSinais() {
   const [sinais, setSinais] = useState<string[]>([]);
   const [ultimo, setUltimo] = useState<Classificacao | null>(null);
   const [painel, setPainel] = useState<Painel | null>(null);
-  const contagem = useRef({ inicio: 0, quadros: 0 });
+  const contagem = useRef({ inicio: 0, quadros: 0, maos: 0, corpo: 0, rosto: 0, quadrosRosto: 0 });
+  const delegado = useRef<Delegado | null>(null);
+  // Um sinal recortado foi descartado porque o aparelho está lento (a tela diz isso, em vez de silêncio)
+  const [ignorado, setIgnorado] = useState(false);
+  // Palpite durante o sinal: provisório, só nesta tela (não vai para a frase nem para a chamada)
+  const [palpite, setPalpite] = useState<string | null>(null);
+  const classificacao = useRef<Painel["classificacao"]>("servidor");
+  const msClassificar = useRef<number | null>(null);
+  // Balanceamento: onde a extração roda (só no painel de diagnóstico) e a escolha da pessoa.
+  const extracaoRef = useRef<Lado>("aparelho");
+  const idaEVolta = useRef<number | null>(null);
+  const preparo = useRef<number | null>(null);
+  const [usarServidor, setUsarServidorEstado] = useState(true);
+  const usarServidorRef = useRef(true);
+  const pesos = useRef<AbortController | null>(null);
   const fluxo = useRef<MediaStream | null>(null);
   const worker = useRef<Worker | null>(null);
   const ocupado = useRef(false);
   const ligado = useRef(false);
   const envio = useRef<AbortController | null>(null);
   const proximoQuadro = useRef<() => void>(() => undefined);
+  const quadrosCamera = useRef(0);
 
   const desligar = useCallback((motivo: ErroCamera | null = null) => {
     ligado.current = false;
@@ -73,9 +109,19 @@ export function useSinais() {
     ocupado.current = false;
     envio.current?.abort();
     envio.current = null;
+    pesos.current?.abort();
+    pesos.current = null;
+    classificacao.current = "servidor";
+    msClassificar.current = null;
+    extracaoRef.current = "aparelho";
+    idaEVolta.current = null;
+    preparo.current = null;
+    setPalpite(null);
     setDeteccao(null);
     setPainel(null);
-    contagem.current = { inicio: 0, quadros: 0 };
+    contagem.current = { inicio: 0, quadros: 0, maos: 0, corpo: 0, rosto: 0, quadrosRosto: 0 };
+    delegado.current = null;
+    setIgnorado(false);
     qps.current = null;
     ultimaJanela.current = null;
     setEstado("desligada");
@@ -100,6 +146,7 @@ export function useSinais() {
       const v = video.current;
       const w = worker.current;
       if (!ligado.current || v === null || w === null) return;
+      quadrosCamera.current++; // um aviso por quadro novo do vídeo (com requestVideoFrameCallback)
       if (ocupado.current || v.readyState < 2 || v.videoWidth === 0) {
         agendar(v);
         return;
@@ -123,35 +170,91 @@ export function useSinais() {
     };
   }, []);
 
-  const classificar = useCallback((tensor: Float32Array) => {
-    envio.current?.abort();
-    const controle = new AbortController();
-    envio.current = controle;
-    classificarSinal(tensor, controle.signal).then(
-      (resultado) => {
-        setUltimo(resultado);
-        const sinal = resultado.sinal;
-        if (sinal !== null) setSinais((atuais) => [...atuais, sinal].slice(-MAX_SINAIS));
-      },
-      () => {
+  const aplicar = useCallback((resultado: Classificacao) => {
+    setUltimo(resultado);
+    setIgnorado(false);
+    const sinal = resultado.sinal;
+    if (sinal !== null) setSinais((atuais) => [...atuais, sinal].slice(-MAX_SINAIS));
+  }, []);
+
+  const classificar = useCallback(
+    (tensor: Float32Array) => {
+      envio.current?.abort();
+      const controle = new AbortController();
+      envio.current = controle;
+      classificarSinal(tensor, controle.signal).then(aplicar, () => {
         if (!controle.signal.aborted) setErro("classificar");
+      });
+    },
+    [aplicar],
+  );
+
+  /** Pesos para classificar no aparelho (baixados uma vez por sessão e guardados só na memória da página).
+   * Se não vierem (404, rede), os sinais seguem para o servidor. */
+  const carregarPesos = useCallback(() => {
+    const controle = new AbortController();
+    pesos.current = controle;
+    pesosDaMemoria().then(
+      (dados) => {
+        const w = worker.current;
+        if (controle.signal.aborted || w === null) return;
+        const mensagem: ParaWorker = { tipo: "pesos", dados };
+        w.postMessage(mensagem, [dados]);
       },
+      () => undefined,
     );
   }, []);
+
+  /** Máquina lenta: a janela não tem quadros suficientes para o modelo; o sinal é ignorado, com aviso. */
+  const lentaDemais = () => qps.current === null || qps.current < MIN_QUADROS_POR_SEGUNDO;
 
   const aoMensagem = useCallback(
     (mensagem: DoWorker) => {
       switch (mensagem.tipo) {
-        case "pronto":
+        case "pronto": {
+          // Um segundo "pronto" vem quando a GPU falhou e o worker voltou para a CPU: o laço já roda.
+          const primeiro = delegado.current === null;
+          delegado.current = mensagem.delegado;
           setEstado("ligada");
-          proximoQuadro.current();
+          if (primeiro) {
+            proximoQuadro.current();
+            carregarPesos();
+          }
+          break;
+        }
+        case "classificador":
+          classificacao.current = mensagem.pronto ? "aparelho" : "servidor";
           break;
         case "erro":
-          if (mensagem.motivo === "quadro") ocupado.current = false;
-          else desligar("modelo");
+          desligar("modelo");
           break;
-        case "processado": {
+        case "livre":
           ocupado.current = false;
+          break;
+        case "modo":
+          classificacao.current = mensagem.classificacao;
+          idaEVolta.current = mensagem.idaEVoltaMs;
+          preparo.current = mensagem.preparoMs;
+          extracaoRef.current = mensagem.extracao;
+          break;
+        case "renovar": {
+          // O canal do servidor recusou a sessão (o acesso expirou): renova pelo cliente da API e avisa.
+          const w = worker.current;
+          refreshSession(readCsrfToken()).then(
+            (ok) => {
+              if (worker.current !== w || w === null) return;
+              const resposta: ParaWorker = { tipo: "renovado", ok };
+              w.postMessage(resposta);
+            },
+            () => {
+              if (worker.current !== w || w === null) return;
+              const resposta: ParaWorker = { tipo: "renovado", ok: false };
+              w.postMessage(resposta);
+            },
+          );
+          break;
+        }
+        case "processado": {
           const c = tela.current;
           const v = video.current;
           if (c !== null && v !== null && v.videoWidth > 0) {
@@ -163,19 +266,43 @@ export function useSinais() {
           // O painel é atualizado no máximo duas vezes por segundo, não a cada quadro
           const agora = performance.now();
           const cont = contagem.current;
-          if (cont.inicio === 0) cont.inicio = agora;
+          if (cont.inicio === 0) {
+            cont.inicio = agora;
+            quadrosCamera.current = 0;
+          }
           cont.quadros++;
+          const [tMaos = 0, tCorpo = 0, tRosto = Number.NaN] = mensagem.tempos;
+          cont.maos += tMaos;
+          cont.corpo += tCorpo;
+          if (!Number.isNaN(tRosto)) {
+            cont.rosto += tRosto;
+            cont.quadrosRosto++;
+          }
           if (agora - cont.inicio >= 500) {
             const [g = Number.NaN, a = Number.NaN, r = Number.NaN] = mensagem.cabeca;
             const medido = (cont.quadros * 1000) / (agora - cont.inicio);
+            const camera = (quadrosCamera.current * 1000) / (agora - cont.inicio);
+            quadrosCamera.current = 0;
             qps.current = medido;
             setAviso((atual) => (medido < MIN_QUADROS_POR_SEGUNDO ? "lenta" : atual === "lenta" ? null : atual));
             setPainel({
               quadrosPorSegundo: medido,
+              cameraPorSegundo: camera,
               angulos: mensagem.rosto && ![g, a, r].some(Number.isNaN) ? [g, a, r] : null,
               ultimaJanela: ultimaJanela.current,
+              delegado: delegado.current,
+              tempos: {
+                maos: cont.maos / cont.quadros,
+                corpo: cont.corpo / cont.quadros,
+                rosto: cont.quadrosRosto > 0 ? cont.rosto / cont.quadrosRosto : null,
+              },
+              classificacao: classificacao.current,
+              msClassificar: msClassificar.current,
+              extracao: extracaoRef.current,
+              idaEVoltaMs: idaEVolta.current,
+              preparoMs: preparo.current,
             });
-            contagem.current = { inicio: agora, quadros: 0 };
+            contagem.current = { inicio: agora, quadros: 0, maos: 0, corpo: 0, rosto: 0, quadrosRosto: 0 };
           }
           // Só redesenha a tela quando a detecção muda (não a cada quadro)
           setDeteccao((atual) =>
@@ -190,17 +317,35 @@ export function useSinais() {
         }
         case "sinal":
           ultimaJanela.current = { quadros: mensagem.quadros, duracaoMs: mensagem.duracaoMs };
-          // Máquina lenta: a janela não tem quadros suficientes para o modelo; nada é enviado
-          if (qps.current === null || qps.current < MIN_QUADROS_POR_SEGUNDO) break;
+          setPalpite(null);
+          if (lentaDemais()) {
+            setIgnorado(true); // nada é enviado
+            break;
+          }
           setAviso(null);
           classificar(mensagem.tensor);
           break;
+        case "classificado":
+          ultimaJanela.current = { quadros: mensagem.quadros, duracaoMs: mensagem.duracaoMs };
+          msClassificar.current = mensagem.ms;
+          setPalpite(null);
+          if (lentaDemais()) {
+            setIgnorado(true);
+            break;
+          }
+          setAviso(null);
+          aplicar({ sinal: mensagem.sinal, candidatos: mensagem.candidatos });
+          break;
+        case "palpite":
+          setPalpite(mensagem.sinal);
+          break;
         case "descartado":
+          setPalpite(null);
           if (mensagem.motivo === "qualidade") setAviso("qualidade");
           break;
       }
     },
-    [classificar, desligar],
+    [aplicar, carregarPesos, classificar, desligar],
   );
 
   const ligar = useCallback(async (fonte?: MediaStreamTrack) => {
@@ -223,7 +368,7 @@ export function useSinais() {
         if (fonte.kind !== "video" || fonte.readyState !== "live") throw new DOMException("sem fonte", "NotFoundError");
         stream = new MediaStream([fonte.clone()]);
       } else if (dispositivos !== undefined) {
-        stream = await dispositivos.getUserMedia({ audio: false, video: { width: 640, height: 480, facingMode: "user" } });
+        stream = await dispositivos.getUserMedia({ audio: false, video: { width: 640, height: 480, facingMode: "user", frameRate: { ideal: 30 } } });
       } else {
         throw new DOMException("sem suporte", "NotSupportedError");
       }
@@ -258,6 +403,8 @@ export function useSinais() {
     });
     const iniciar: ParaWorker = { tipo: "iniciar" };
     w.postMessage(iniciar);
+    const servidor: ParaWorker = { tipo: "servidor", usar: usarServidorRef.current };
+    w.postMessage(servidor);
   }, [aoMensagem, desligar, estado]);
 
   // Aba oculta ou página saindo: a câmera não continua ligada sem a pessoa ver.
@@ -287,11 +434,41 @@ export function useSinais() {
   const limpar = useCallback(() => {
     setSinais([]);
     setUltimo(null);
+    setIgnorado(false);
+    setPalpite(null);
   }, []);
 
   const desligarAgora = useCallback(() => {
     desligar(null);
   }, [desligar]);
 
-  return { video, tela, estado, erro, deteccao, aviso, sinais, ultimo, painel, ligar, desligar: desligarAgora, limpar };
+  /** "Usar o servidor quando o aparelho estiver lento": vale na hora, inclusive com a câmera ligada. */
+  const setUsarServidor = useCallback((usar: boolean) => {
+    usarServidorRef.current = usar;
+    setUsarServidorEstado(usar);
+    const w = worker.current;
+    if (w !== null) {
+      const mensagem: ParaWorker = { tipo: "servidor", usar };
+      w.postMessage(mensagem);
+    }
+  }, []);
+
+  return {
+    video,
+    tela,
+    estado,
+    erro,
+    deteccao,
+    aviso,
+    ignorado,
+    palpite,
+    sinais,
+    ultimo,
+    painel,
+    usarServidor,
+    setUsarServidor,
+    ligar,
+    desligar: desligarAgora,
+    limpar,
+  };
 }

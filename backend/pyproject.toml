@@ -27,6 +27,10 @@ dependencies = [
     "email-validator>=2.3,<3",
     "segno==1.6.6",
     "livekit-api==2.0.1",
+    "piper-tts==1.8.0",
+    # Extração dos sinais no servidor quando o aparelho está lento (docs/balanceamento.md): a mesma versão
+    # do training/, com os mesmos .task; traz o opencv-contrib-python (decodifica o JPEG do quadro)
+    "mediapipe==1.2.3",
 ]
 
 [project.optional-dependencies]

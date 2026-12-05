@@ -4,64 +4,76 @@
  * vai para o servidor, que não guarda nada. Os sinais ficam só no estado desta tela.
  * "Montar frase" manda só os sinais (glosa) para o servidor, que monta a frase em português com o LLM
  * (docs/ai-and-translation.md). Se falhar, a tela mostra a glosa, nunca uma frase inventada.
+ * A frase é lida em voz alta ("Voz da frase", ligada por padrão; a glosa não vira voz).
  */
 import { useState } from "react";
 
-import { ApiError } from "../api/client";
-import { mensagemDeErro } from "../api/mensagens";
-import { montarFrase, tokensParaFrase } from "../api/traducao";
-import { useSinais, type ErroCamera } from "../signs/useSinais";
+import { tokensParaFrase } from "../api/traducao";
+import { ERROS_CAMERA } from "../signs/erros";
+import { useFrase, type ResultadoFrase } from "../signs/useFrase";
+import { Palpite } from "../signs/Palpite";
+import { EscolhaServidor } from "../signs/Servidor";
+import { useSinais } from "../signs/useSinais";
+import { useVozDaFrase } from "../signs/useVozDaFrase";
+import { ChaveVoz, OuvirDeNovo } from "../signs/VozDaFrase";
 import { Botao } from "../ui/Botao";
 import { Icone } from "../ui/icons";
 import { AppLayout } from "../ui/AppLayout";
 import styles from "./Sinalizar.module.css";
 
-const ERROS: Record<ErroCamera, string> = {
-  camera_bloqueada: "Câmera bloqueada. Libere a câmera no cadeado ao lado do endereço e ligue de novo.",
-  sem_camera: "Nenhuma câmera encontrada. Conecte uma câmera e ligue de novo.",
-  sem_suporte: "Este navegador não reconhece sinais. Use um navegador atualizado.",
-  interrompida: "A câmera desligou porque a aba ficou oculta ou a câmera foi desconectada. Ligue de novo.",
-  modelo: "Não foi possível carregar o reconhecimento de sinais. Recarregue a página e tente de novo.",
-  classificar: mensagemDeErro(null),
-};
-
-type ResultadoFrase = { tipo: "frase"; texto: string } | { tipo: "glosa"; texto: string; aviso: string };
+/** " (ida e volta 380 ms, JPEG 20 ms)": o que já foi medido da extração no servidor. */
+function medidasServidor({ idaEVoltaMs, preparoMs }: { idaEVoltaMs: number | null; preparoMs: number | null }): string {
+  const partes = [
+    idaEVoltaMs === null ? null : `ida e volta ${String(idaEVoltaMs)} ms`,
+    preparoMs === null ? null : `JPEG ${String(preparoMs)} ms`,
+  ].filter((p) => p !== null);
+  return partes.length > 0 ? ` (${partes.join(", ")})` : "";
+}
 
 export function Sinalizar() {
   const [mostrarPontos, setMostrarPontos] = useState(true);
   const [frase, setFrase] = useState<ResultadoFrase | null>(null);
-  const [montando, setMontando] = useState(false);
-  const { video, tela, estado: camera, erro, deteccao, aviso, sinais, ultimo, painel, ligar, desligar, limpar } = useSinais();
+  const { montando, montar: montarFrase } = useFrase();
+  const voz = useVozDaFrase();
+  const {
+    video,
+    tela,
+    estado: camera,
+    erro,
+    deteccao,
+    aviso,
+    ignorado,
+    palpite,
+    sinais,
+    ultimo,
+    painel,
+    usarServidor,
+    setUsarServidor,
+    ligar,
+    desligar,
+    limpar,
+  } = useSinais();
   const tokens = tokensParaFrase(sinais);
 
   async function montar() {
-    if (montando || tokens.length === 0) return;
-    setMontando(true);
-    try {
-      const resposta = await montarFrase(tokens);
-      setFrase({ tipo: "frase", texto: resposta.frase });
-    } catch (error) {
-      const limite = error instanceof ApiError && error.code === "muitas_tentativas";
-      setFrase({
-        tipo: "glosa",
-        texto: tokens.join(" "),
-        aviso: limite ? "Limite de frases atingido por agora. Os sinais foram:" : "Não deu para montar a frase. Os sinais foram:",
-      });
-    } finally {
-      setMontando(false);
-    }
+    // No próprio toque: o navegador só libera o som depois de um gesto.
+    if (voz.ligada) voz.preparar();
+    const resultado = await montarFrase(tokens);
+    if (resultado === null) return;
+    setFrase(resultado);
+    if (voz.ligada && resultado.tipo === "frase") void voz.falar(resultado.texto);
   }
   const ligada = camera === "ligada";
   const ativa = camera !== "desligada";
 
   let estado: { tipo: "info" | "erro" | "ligada"; texto: string };
-  if (erro !== null) estado = { tipo: "erro", texto: ERROS[erro] };
+  if (erro !== null) estado = { tipo: "erro", texto: ERROS_CAMERA[erro] };
   else if (camera === "pedindo") estado = { tipo: "info", texto: "Permita o uso da câmera" };
   else if (camera === "carregando") estado = { tipo: "info", texto: "Carregando o reconhecimento" };
   else if (!ligada) estado = { tipo: "info", texto: "Toque em Ligar câmera e faça um sinal" };
   else if (deteccao !== null && !deteccao.corpo) estado = { tipo: "erro", texto: "Afaste-se um pouco: os ombros precisam aparecer" };
   else if (deteccao !== null && !deteccao.bracos) estado = { tipo: "erro", texto: "Afaste-se: os braços precisam aparecer" };
-  else if (aviso === "lenta") estado = { tipo: "erro", texto: "Computador lento agora: reconhecimento pausado" };
+  else if (aviso === "lenta") estado = { tipo: "erro", texto: "Aparelho lento agora: reconhecimento pausado" };
   else if (aviso === "qualidade") estado = { tipo: "erro", texto: "Pouca luz ou câmera longe. Tente de novo com mais luz." };
   else if (deteccao !== null && !deteccao.maos) estado = { tipo: "ligada", texto: "Câmera ligada. Faça um sinal" };
   else estado = { tipo: "ligada", texto: "Câmera ligada. Reconhecendo" };
@@ -103,6 +115,7 @@ export function Sinalizar() {
               <span>{estado.texto}</span>
             </p>
           </div>
+          <EscolhaServidor usar={usarServidor} mudar={setUsarServidor} />
         </section>
 
         <section className={styles.margem} aria-labelledby="lado-sinais">
@@ -119,7 +132,9 @@ export function Sinalizar() {
           ) : (
             <p className={styles.vazio}>Os sinais aparecem aqui.</p>
           )}
+          <Palpite sinal={palpite} />
           {ultimo !== null && ultimo.sinal === null && <p className={styles.vazio}>O último gesto não foi reconhecido.</p>}
+          {ignorado && <p className={styles.vazio}>Sinal ignorado: o aparelho está lento para reconhecer.</p>}
 
           {/* Sempre texto, nunca HTML (saída do LLM). */}
           <div className={styles.frase} aria-live="polite">
@@ -129,6 +144,7 @@ export function Sinalizar() {
                 <p className={styles.textoFrase} data-tipo={frase.tipo}>
                   {frase.texto}
                 </p>
+                {frase.tipo === "frase" && <OuvirDeNovo voz={voz} frase={frase.texto} className={styles.ouvir} />}
               </>
             )}
           </div>
@@ -142,6 +158,7 @@ export function Sinalizar() {
               onClick={() => {
                 limpar();
                 setFrase(null);
+                voz.parar();
               }}
             >
               Limpar
@@ -156,6 +173,7 @@ export function Sinalizar() {
               />
               Mostrar pontos
             </label>
+            <ChaveVoz voz={voz} className={styles.opcao} />
           </div>
 
           {/* Diagnóstico (temporário, até produção). Os ângulos só aparecem aqui; nada é guardado nem enviado. */}
@@ -163,6 +181,28 @@ export function Sinalizar() {
             <dl className={styles.painel} aria-label="Diagnóstico">
               <dt>Quadros por segundo</dt>
               <dd>{painel.quadrosPorSegundo.toFixed(1)}</dd>
+              <dt>Câmera</dt>
+              <dd>{painel.cameraPorSegundo.toFixed(1)} quadros por segundo</dd>
+              <dt>Tempo por quadro</dt>
+              <dd>
+                {painel.tempos === null
+                  ? "medindo"
+                  : `mãos ${painel.tempos.maos.toFixed(0)} ms, corpo ${painel.tempos.corpo.toFixed(0)} ms, rosto ${
+                      painel.tempos.rosto === null ? "—" : `${painel.tempos.rosto.toFixed(0)} ms`
+                    }`}
+              </dd>
+              <dt>Extração</dt>
+              <dd>
+                {painel.extracao === "servidor" ? `no servidor${medidasServidor(painel)}` : "no aparelho"}
+              </dd>
+              <dt>Processamento no aparelho</dt>
+              <dd>{painel.delegado ?? "carregando"}</dd>
+              <dt>Classificação</dt>
+              <dd>
+                {painel.classificacao === "aparelho"
+                  ? `no aparelho${painel.msClassificar === null ? "" : ` (${painel.msClassificar.toFixed(0)} ms)`}`
+                  : "no servidor"}
+              </dd>
               <dt>Último sinal</dt>
               <dd>
                 {painel.ultimaJanela === null

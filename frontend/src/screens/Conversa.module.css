@@ -1,0 +1,322 @@
+/* Tela Conversa (docs/architecture.md): as duas pessoas no mesmo aparelho. Libras (avatar e
+   câmera), Português (microfone e a frase vinda dos sinais) e, embaixo, a conversa inteira. */
+.conversa {
+  display: grid;
+  gap: var(--e-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.margem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  min-width: 0;
+  padding: var(--e-5);
+  background: var(--superficie);
+  border: 1px solid var(--borda-suave);
+  border-radius: var(--raio-palco);
+  transition: box-shadow var(--tempo-halo) ease-out, border-color var(--tempo-halo) ease-out;
+}
+
+.margem[data-ativa="sim"] {
+  border-color: transparent;
+  box-shadow: var(--halo);
+}
+
+.lado {
+  font-size: var(--t-1);
+  font-weight: var(--peso-marca);
+}
+
+.rotulo {
+  margin: var(--e-2) 0 0;
+  font-size: var(--t-0);
+  font-weight: var(--peso-rotulo);
+  color: var(--texto-2);
+}
+
+.vazio {
+  margin: 0;
+  color: var(--texto-2);
+}
+
+/* O palco do avatar; com a câmera ligada, a imagem dela fica num canto do mesmo palco (sempre visível:
+   o reconhecimento lê os quadros do <video>). */
+.palco {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  aspect-ratio: 4 / 5;
+  max-height: 40vh;
+  border-radius: calc(var(--raio-palco) - 0.25rem);
+  background: var(--palco);
+  box-shadow: var(--sombra-palco);
+  overflow: hidden;
+}
+
+.avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--branco);
+}
+
+.semAvatar {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--e-5);
+  text-align: center;
+  color: var(--palco-texto);
+}
+
+.camera {
+  position: absolute;
+  inset: auto var(--e-3) var(--e-3) auto;
+  width: 42%;
+  aspect-ratio: 4 / 3;
+  border: 2px solid var(--lume);
+  border-radius: var(--raio-botao);
+  background: var(--palco);
+  overflow: hidden;
+}
+
+.camera[data-ligada="nao"] {
+  display: none;
+}
+
+/* Espelhada e inteira (contain), como o reconhecimento a vê. */
+.video,
+.pontos {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(-1);
+}
+
+.pontos {
+  pointer-events: none;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+/* As duas capturas (Gravar e Ligar câmera): o mesmo botão grande das telas Falar e Sinalizar. */
+.captura {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-3);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--e-3) var(--e-6);
+  border: 3px solid var(--acao);
+  border-radius: var(--raio-pilula);
+  background: var(--acao);
+  color: var(--acao-texto);
+  font-size: var(--t-1);
+  font-weight: var(--peso-rotulo);
+  cursor: pointer;
+}
+
+.captura:hover:not([aria-disabled="true"]) {
+  background: var(--acao-forte);
+  border-color: var(--acao-forte);
+}
+
+.captura[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.captura[data-estado="ligada"],
+.captura[data-estado="ligada"]:hover {
+  background: var(--palco);
+  border-color: var(--palco);
+  /* No tema escuro o --acao-texto é escuro: sobre o palco, o texto é o do palco. */
+  color: var(--palco-texto);
+  box-shadow: 0 0 0 4px var(--lume);
+}
+
+.captura:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 4px;
+}
+
+.captura[data-estado="ligada"]:focus-visible {
+  outline-color: var(--lume);
+}
+
+.estado {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: 1.75rem;
+  margin: 0;
+  font-weight: var(--peso-rotulo);
+}
+
+.estado[data-tipo="erro"] {
+  color: var(--alerta);
+}
+
+.ponto {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--alerta);
+}
+
+/* Os sinais da frase que está sendo feita: pílulas, o mais novo preenchido. */
+.sinais {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-1);
+  font-weight: var(--peso-rotulo);
+  letter-spacing: 0.02em;
+}
+
+.sinais li {
+  padding: var(--e-1) var(--e-3);
+  border: 2px solid var(--borda);
+  border-radius: var(--raio-pilula);
+}
+
+.sinais li:last-child {
+  background: var(--acao);
+  border-color: var(--acao);
+  color: var(--acao-texto);
+}
+
+/* A última frase vinda dos sinais: o "título" da conversa, para ler do outro lado do balcão. */
+.frase {
+  margin: 0;
+  font-size: var(--t-frase);
+  font-weight: var(--peso-marca);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* "Ouvir de novo" logo abaixo da frase, com o aviso da voz ao lado. */
+.ouvir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+  margin-top: var(--e-3);
+  color: var(--texto-2);
+}
+
+.frase[data-tipo="glosa"] {
+  font-size: var(--t-1);
+  letter-spacing: 0.02em;
+}
+
+.opcao {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: var(--alvo-minimo);
+  cursor: pointer;
+}
+
+.opcao input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--acao);
+}
+
+/* A conversa inteira: uma linha por fala, com quem disse. */
+.historico {
+  grid-column: 1 / -1;
+}
+
+.falas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fala {
+  display: grid;
+  gap: var(--e-1);
+  padding: var(--e-3) var(--e-4);
+  border-left: 4px solid var(--borda);
+  border-radius: var(--raio-botao);
+  background: var(--fundo);
+}
+
+.fala[data-de="libras"] {
+  border-left-color: var(--acao);
+}
+
+.quem {
+  font-size: 0.85rem;
+  font-weight: var(--peso-rotulo);
+  color: var(--texto-2);
+}
+
+.texto {
+  font-size: var(--t-1);
+  overflow-wrap: anywhere;
+}
+
+.glosa {
+  font-size: 0.9rem;
+  letter-spacing: 0.02em;
+  color: var(--texto-2);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 820px), (max-height: 499px) and (orientation: landscape) {
+  .conversa {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .margem {
+    padding: var(--e-6);
+  }
+
+  .palco {
+    max-height: 60vh;
+  }
+
+  .captura {
+    width: auto;
+    min-width: 14rem;
+  }
+}
+
+@media (max-height: 499px) and (orientation: landscape) {
+  .margem {
+    padding: var(--e-3) var(--e-4);
+  }
+
+  .palco {
+    max-height: calc(100dvh - 6rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .margem {
+    transition: none;
+  }
+}

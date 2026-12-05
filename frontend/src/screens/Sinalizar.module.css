@@ -157,6 +157,8 @@
 .ligar[data-estado="ligada"]:hover {
   background: var(--palco);
   border-color: var(--palco);
+  /* No tema escuro o --acao-texto é escuro: sobre o palco, o texto é o do palco. */
+  color: var(--palco-texto);
   box-shadow: 0 0 0 4px var(--lume);
 }
 
@@ -363,6 +365,16 @@
   line-height: 1.1;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+}
+
+/* "Ouvir de novo" logo abaixo da frase, com o aviso da voz ao lado. */
+.ouvir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+  margin-top: var(--e-3);
+  color: var(--texto-2);
 }
 
 /* A glosa no lugar da frase: mesma forma dos sinais, sem fingir que é português. */

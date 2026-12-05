@@ -16,7 +16,11 @@ Sinalume ainda não foi definida (ver a seção "Licença" do [README](README.md
 | [Whisper](https://github.com/openai/whisper), OpenAI, large-v3-turbo convertido em [faster-whisper-large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo) | Modelo de transcrição | MIT | revisão `0a363e91` |
 | [spaCy](https://spacy.io/) e [pt_core_news_md](https://huggingface.co/spacy/pt_core_news_md), Explosion | Análise das frases (tempo verbal) | MIT (spaCy) e CC BY-SA 4.0 (modelo) | spaCy 3.8.18 e pt_core_news_md 3.8.0 |
 | [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), Braille Institute | Fonte do app | OFL-1.1 | pacote `@fontsource-variable/atkinson-hyperlegible-next` 5.3.0 |
-| [segno](https://github.com/heuer/segno), Lars Heuer | Matriz do QR code do cadastro da verificação em duas etapas (gerada no servidor; o app desenha em SVG) | BSD-3-Clause | versão 1.6.6 |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl), Open Home Foundation | Voz da frase (síntese no servidor; não é distribuído) | GPL-3.0-or-later | `piper-tts` 1.8.0 |
+| Voz [pt_BR-faber-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium) do [piper-voices](https://huggingface.co/rhasspy/piper-voices) | Voz em português da frase montada | Dados da voz CC0; ajustada a partir de um modelo treinado com o [Hi-Fi TTS](https://www.openslr.org/109/) (CC BY 4.0); repositório MIT | revisão `0e65c26a`; conferida por SHA-256 em `backend/src/ml/checksums/piper-pt_BR-faber-medium.sha256` |
+| [segno](https://github.com/heuer/segno), Lars Heuer | Matriz dos QR codes da verificação em duas etapas e do convite da chamada (gerada no servidor; o app desenha em SVG) | BSD-3-Clause | versão 1.6.6 |
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe), Google | Pontos das mãos, do corpo e do rosto, no navegador (`@mediapipe/tasks-vision` e os modelos `hand_landmarker`, `pose_landmarker_lite` e `face_landmarker`) | Apache-2.0 | `@mediapipe/tasks-vision` 1.2.3; modelos conferidos por SHA-256 em `backend/src/ml/checksums/mediapipe-tasks.sha256` |
+| [LiveKit](https://github.com/livekit/client-sdk-js) (cliente JavaScript) | Chamada de vídeo | Apache-2.0 | `livekit-client` 2.25.0 |
 | [SecLists](https://github.com/danielmiessler/SecLists), Daniel Miessler e colaboradores | Lista de senhas comuns recusadas no cadastro (as 10.000 mais frequentes com 12 ou mais caracteres, derivadas de `xato-net-10-million-passwords-1000000.txt`). Fica só no servidor | MIT | commit `c205c36a` |
 
 ## Datasets de treino
@@ -68,7 +72,6 @@ A cópia do MINDS-Libras no Hugging Face (`ibmectech/minds-libras-raw`) não dec
 | [Contexto e cenário de aplicação (Leonardo Maioli)](https://leonardomaioli.github.io/computer_vision_2025/etapa1-CA/contexto-cenario-aplicacao.pdf) | Desafios reais (iluminação, fundo, ângulo, velocidade) como checklist de testes |
 
 ## Onde isso aparece no app
-A tela `/creditos` lista o material que vai para o navegador ou que o app usa em cada conversa. O
-modelo neural e os datasets de treino ainda não aparecem lá porque o app não os usa; a atribuição dos
-datasets entra na tela quando o classificador de sinais entrar no app. A lista de senhas do SecLists
-ainda não aparece na tela: a correção está no roteiro ([docs/escopo.md](docs/escopo.md)).
+A tela `/creditos` lista o material que vai para o navegador ou que o app usa em cada conversa, inclusive
+a lista de senhas do SecLists e os datasets do modelo de sinais em uso (o perfil `cc-by`: MINDS-Libras e
+IFCE). O modelo neural do tradutor não aparece lá porque fica desligado por padrão.

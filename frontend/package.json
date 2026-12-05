@@ -16,7 +16,8 @@
     "check:lockfile": "node scripts/check-lockfile.mjs",
     "check:audit": "node scripts/audit-check.mjs",
     "test:e2e:visual": "npm run build && playwright test --project visual",
-    "test:e2e:voz": "playwright test --project voz"
+    "test:e2e:voz": "playwright test --project voz",
+    "test:e2e:servidor": "playwright test --project servidor"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",

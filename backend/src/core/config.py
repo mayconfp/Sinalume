@@ -19,6 +19,8 @@ PROJECT_ROOT = BACKEND_DIR.parent
 
 # Teto absoluto do GLOSS_MAX_CHARS (também o max_length do schema de entrada da glosa).
 GLOSS_MAX_CHARS_LIMIT = 2_000
+# Teto do texto da voz (tts/): o schema de entrada recusa acima disto, e TTS_MAX_CHARS fica abaixo.
+TTS_MAX_CHARS_LIMIT = 1_000
 
 MIN_SECRET_LENGTH = 32
 MIN_DISTINCT_CHARS = 10
@@ -89,6 +91,8 @@ class Settings(BaseSettings):
     AUTH_REFRESH_RATE_LIMIT: str = Field(default="30/minute", max_length=64)
     # Rotas do MFA (login em dois passos, cadastro, desativação), por IP e por usuário.
     AUTH_MFA_RATE_LIMIT: str = Field(default="10/minute", max_length=64)
+    # Exportar os próprios dados (LGPD, art. 18): por usuário e por IP.
+    AUTH_EXPORT_RATE_LIMIT: str = Field(default="5/hour", max_length=64)
     # Cadastro e "esqueci a senha" respondem sempre depois deste tempo, exista ou não o e-mail
     # (anti-enumeração por tempo). Sem valor que desligue: o mínimo aceito é 100 ms.
     AUTH_MIN_RESPONSE_MS: int = Field(default=400, ge=100, le=2_000)
@@ -142,6 +146,27 @@ class Settings(BaseSettings):
     SIGNS_RATE_LIMIT: str = Field(default="2/second", max_length=64)
     SIGNS_HOURLY_LIMIT: str = Field(default="600/hour", max_length=64)
     SIGNS_TIMEOUT_SECONDS: float = Field(default=5.0, ge=0.5, le=60.0)
+    # Classificar no aparelho (docs/machine-learning.md): os pesos vão ao navegador só com login, com
+    # limite próprio e só de modelo com todas as licenças redistribuíveis. Desligado, o navegador manda o
+    # tensor para POST /signs/classificar, como antes.
+    SIGNS_BROWSER_ENABLED: bool = True
+    SIGNS_WEIGHTS_RATE_LIMIT: str = Field(default="20/hour", max_length=64)
+    # Extração no servidor quando o aparelho está lento (docs/balanceamento.md): WebSocket /signs/ao-vivo.
+    # A imagem fica só na memória durante o quadro. Cada sessão ocupa os modelos dela e CPU: o limite é por
+    # processo da API. Desligado, a página segue sempre no aparelho.
+    SIGNS_LIVE_ENABLED: bool = True
+    SIGNS_LIVE_MAX_SESSIONS: int = Field(default=2, ge=1, le=64)
+    SIGNS_LIVE_RATE_LIMIT: str = Field(default="12/minute", max_length=64)
+    SIGNS_LIVE_MAX_FPS: int = Field(default=15, ge=1, le=30)
+    SIGNS_LIVE_IDLE_SECONDS: float = Field(default=15.0, ge=2.0, le=120.0)
+    SIGNS_LIVE_MAX_SECONDS: int = Field(default=600, ge=30, le=3600)
+    SIGNS_LIVE_FRAME_TIMEOUT_SECONDS: float = Field(default=3.0, ge=0.5, le=30.0)
+
+    # tts/ (frase → voz, Piper local; docs/architecture.md). Sem TTS_ENABLED, a rota responde 503.
+    TTS_ENABLED: bool = True
+    TTS_MAX_CHARS: int = Field(default=300, ge=20, le=TTS_MAX_CHARS_LIMIT)
+    TTS_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=60.0)
+    TTS_RATE_LIMIT: str = Field(default="20/minute", max_length=64)
 
     # gloss/ (texto → glosa)
     GLOSS_MAX_CHARS: int = Field(default=500, ge=10, le=GLOSS_MAX_CHARS_LIMIT)
@@ -175,6 +200,7 @@ class Settings(BaseSettings):
     WHISPER_MODEL_DIR: Path = BACKEND_DIR / "models" / "whisper-large-v3-turbo"
     VLIBRAS_MODEL_DIR: Path = BACKEND_DIR / "models" / "vlibras-v1.3.4"
     SIGNS_MODEL_DIR: Path = BACKEND_DIR / "models" / "signs"
+    PIPER_MODEL_DIR: Path = BACKEND_DIR / "models" / "piper-pt_BR-faber-medium"
     # Modelos do MediaPipe (.task) servidos ao navegador junto com o build (src/web/frontend.py)
     MEDIAPIPE_MODEL_DIR: Path = BACKEND_DIR / "models" / "mediapipe"
 
@@ -291,11 +317,15 @@ class Settings(BaseSettings):
         "AUTH_FORGOT_RATE_LIMIT",
         "AUTH_REFRESH_RATE_LIMIT",
         "AUTH_MFA_RATE_LIMIT",
+        "AUTH_EXPORT_RATE_LIMIT",
         "SPEECH_RATE_LIMIT",
         "GLOSS_RATE_LIMIT",
         "TRANSLATION_RATE_LIMIT",
+        "TTS_RATE_LIMIT",
         "SIGNS_RATE_LIMIT",
         "SIGNS_HOURLY_LIMIT",
+        "SIGNS_WEIGHTS_RATE_LIMIT",
+        "SIGNS_LIVE_RATE_LIMIT",
         "ROOMS_RATE_LIMIT",
         "ROOMS_ACCEPT_RATE_LIMIT",
         "LIVEKIT_WEBHOOK_RATE_LIMIT",

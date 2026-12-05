@@ -44,6 +44,7 @@ const PATHS = {
       <path d="M12 11v5.5M12 7.5v.5" />
     </>
   ),
+  som: <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5ZM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" />,
 } as const;
 
 export type NomeIcone = keyof typeof PATHS;

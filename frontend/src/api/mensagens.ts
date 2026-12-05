@@ -13,6 +13,9 @@ export type Contexto =
   | "redefinir"
   | "falar"
   | "chamada"
+  | "trocar_senha"
+  | "apagar_conta"
+  | "exportar"
   | "geral";
 
 function minutos(segundos: number): string {
@@ -53,6 +56,11 @@ export function mensagemDeErro(error: unknown, contexto: Contexto = "geral"): st
       if (contexto === "codigo") return "Digite os 6 números do aplicativo ou um código de recuperação.";
       if (contexto === "seguranca") return "Senha ou código não aceitos. Confira e tente de novo.";
       if (contexto === "chamada") return "Convite inválido ou vencido. Peça um link novo a quem convidou.";
+      if (contexto === "trocar_senha") {
+        return "Senha não trocada. Confira a senha atual e o código, se pedido. A nova precisa ter 12 caracteres ou mais e não pode ser comum nem igual ao e-mail.";
+      }
+      if (contexto === "apagar_conta") return "Senha ou código não aceitos. A conta não foi apagada.";
+      if (contexto === "exportar") return "Senha ou código não aceitos. Os dados não foram baixados.";
       return "Os dados enviados não foram aceitos. Confira e tente de novo.";
     case "proibido":
       return "Ação bloqueada por segurança. Recarregue a página e tente de novo.";

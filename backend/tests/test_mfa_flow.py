@@ -462,6 +462,61 @@ async def test_desativar_exige_senha_e_codigo_na_mesma_requisicao(auth_client, a
         assert (await login(again, email)).json()["mfa_required"] is False
 
 
+# --- Ações sensíveis com o MFA ativo (docs/architecture.md) -------------------------------
+
+SENSITIVE = [
+    ("POST", "/auth/account/export", {"password": STRONG_PASSWORD}),
+    ("POST", "/auth/password/change", {"current_password": STRONG_PASSWORD, "new_password": NEW_PASSWORD}),
+    ("DELETE", "/auth/account", {"password": STRONG_PASSWORD}),
+]
+
+
+@requires_db
+@pytest.mark.parametrize(("method", "url", "body"), SENSITIVE)
+async def test_acao_sensivel_com_mfa_exige_o_segundo_fator(auth_client, auth_app, clock, method, url, body):
+    await active_user(auth_client, auth_app)
+    secret, _ = await enable_mfa(auth_client, clock)
+
+    async def send(**factor):
+        return await auth_client.request(method, url, json=body | factor, headers=csrf(auth_client))
+
+    assert (await send()).status_code == 400  # só a senha não basta
+    assert (await send(code="000000")).status_code == 400
+    assert (await send(code=code(secret, clock), recovery_code="AAAAA-AAAAA")).status_code == 422  # os dois
+    assert (await send(code=code(secret, clock))).status_code == 200
+
+
+@requires_db
+async def test_exportar_com_mfa_aceita_codigo_de_recuperacao_uma_vez(auth_client, auth_app, clock):
+    await active_user(auth_client, auth_app)
+    _, codes = await enable_mfa(auth_client, clock)
+    url = "/auth/account/export"
+    first = await auth_client.post(
+        url, json={"password": STRONG_PASSWORD, "recovery_code": codes[0]}, headers=csrf(auth_client)
+    )
+    assert first.status_code == 200
+    again = await auth_client.post(
+        url, json={"password": STRONG_PASSWORD, "recovery_code": codes[0]}, headers=csrf(auth_client)
+    )
+    assert again.status_code == 400
+
+
+@requires_db
+async def test_exportar_com_mfa_codigo_errado_bloqueia_progressivamente(auth_client, auth_app, clock):
+    await active_user(auth_client, auth_app)
+    secret, _ = await enable_mfa(auth_client, clock)
+    url = "/auth/account/export"
+    for _ in range(5):
+        wrong = await auth_client.post(
+            url, json={"password": STRONG_PASSWORD, "code": "000000"}, headers=csrf(auth_client)
+        )
+        assert wrong.status_code == 400
+    locked = await auth_client.post(
+        url, json={"password": STRONG_PASSWORD, "code": code(secret, clock)}, headers=csrf(auth_client)
+    )
+    assert locked.status_code == 429 and int(locked.headers["retry-after"]) > 0
+
+
 @requires_db
 async def test_reset_de_senha_mantem_o_mfa(auth_client, auth_app, clock):
     email = await active_user(auth_client, auth_app)

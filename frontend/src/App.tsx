@@ -4,11 +4,14 @@ import { ROTAS } from "./routes";
 import { Aviso } from "./screens/Aviso";
 import { Chamada } from "./screens/Chamada";
 import { Cadastro } from "./screens/Cadastro";
+import { Conversa } from "./screens/Conversa";
+import { Conta } from "./screens/Conta";
 import { Creditos } from "./screens/Creditos";
 import { Entrar } from "./screens/Entrar";
 import { EsqueciSenha } from "./screens/EsqueciSenha";
 import { EntrarNaChamada } from "./screens/EntrarNaChamada";
 import { Falar } from "./screens/Falar";
+import { Privacidade } from "./screens/Privacidade";
 import { RedefinirSenha } from "./screens/RedefinirSenha";
 import { Seguranca } from "./screens/Seguranca";
 import { Sinalizar } from "./screens/Sinalizar";
@@ -30,6 +33,14 @@ export function App() {
           <Route path={ROTAS.cadastro} element={<Cadastro />} />
           <Route path={ROTAS.verificarEmail} element={<VerificarEmail />} />
           <Route
+            path={ROTAS.conversa}
+            element={
+              <RotaProtegida>
+                <Conversa />
+              </RotaProtegida>
+            }
+          />
+          <Route
             path={ROTAS.falar}
             element={
               <RotaProtegida>
@@ -42,6 +53,14 @@ export function App() {
             element={
               <RotaProtegida>
                 <Sinalizar />
+              </RotaProtegida>
+            }
+          />
+          <Route
+            path={ROTAS.conta}
+            element={
+              <RotaProtegida>
+                <Conta />
               </RotaProtegida>
             }
           />
@@ -64,6 +83,7 @@ export function App() {
           {/* Sem RotaProtegida: a tela lê o convite do endereço antes de mandar para Entrar. */}
           <Route path={ROTAS.entrarNaChamada} element={<EntrarNaChamada />} />
           <Route path={ROTAS.termos} element={<Termos />} />
+          <Route path={ROTAS.privacidade} element={<Privacidade />} />
           <Route path={ROTAS.creditos} element={<Creditos />} />
           <Route path={ROTAS.sobre} element={<Sobre />} />
           <Route path={ROTAS.esqueciSenha} element={<EsqueciSenha />} />

@@ -11,6 +11,8 @@ import { mensagemDeErro } from "../api/mensagens";
 import { montarFrase, tokensParaFrase } from "../api/traducao";
 import { transcrever } from "../api/voz";
 import { MAX_SEGUNDOS, useGravador, type ErroGravador } from "../gravacao/useGravador";
+import { Palpite } from "../signs/Palpite";
+import { EscolhaServidor } from "../signs/Servidor";
 import { useSinais, type ErroCamera } from "../signs/useSinais";
 import { Botao } from "../ui/Botao";
 import { Status } from "../ui/Status";
@@ -87,8 +89,13 @@ export function PainelLegendas({ legendas, enviarLegenda, trackLocal }: Props) {
     tela: telaSinais,
     estado: estadoSinais,
     erro: erroSinais,
+    aviso: avisoSinais,
+    ignorado,
+    palpite,
     ultimo,
     sinais: reconhecidos,
+    usarServidor,
+    setUsarServidor,
     limpar,
     ligar: ligarSinais,
     desligar: desligarSinais,
@@ -152,6 +159,15 @@ export function PainelLegendas({ legendas, enviarLegenda, trackLocal }: Props) {
       {aviso !== null && <Status tipo="info">{aviso}</Status>}
       {gravador.erro !== null && <Status tipo="erro">{ERROS_FALA[gravador.erro]}</Status>}
       {erroSinais !== null && <Status tipo="erro">{ERROS_SINAIS[erroSinais]}</Status>}
+      {/* Só aqui: o palpite nunca vai para a outra pessoa (só o sinal final vira legenda). */}
+      {reconhecendo && <Palpite sinal={palpite} />}
+      {reconhecendo && avisoSinais === "lenta" && (
+        <Status tipo="erro">
+          {ignorado
+            ? "Sinal ignorado: o aparelho está lento para reconhecer."
+            : "Aparelho lento agora: reconhecimento pausado."}
+        </Status>
+      )}
       {gravando && (
         <p className={styles.gravando} role="status">
           Legendando sua fala: {gravador.segundos} s de {MAX_SEGUNDOS} s
@@ -195,6 +211,7 @@ export function PainelLegendas({ legendas, enviarLegenda, trackLocal }: Props) {
         <canvas ref={telaSinais} className={styles.pontos} aria-hidden="true" />
         {estadoSinais === "carregando" && <p className={styles.carregando}>Carregando o reconhecimento</p>}
       </div>
+      <EscolhaServidor usar={usarServidor} mudar={setUsarServidor} />
     </section>
   );
 }

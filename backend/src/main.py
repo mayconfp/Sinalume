@@ -32,6 +32,8 @@ from src.ml.executor import InferenceExecutor
 from src.ml.registry import load_models
 from src.module.auth.security import ACCESS_COOKIE
 from src.module.rooms.livekit import create_livekit_gateway
+from src.module.signs.ao_vivo import Capacidade
+from src.module.signs.extrator import Extrator
 from src.module.speech.remote import create_remote_transcriber
 from src.module.translation.llm import create_llm_client
 from src.util.crypto import Crypto
@@ -396,6 +398,10 @@ def create_app(
     app.state.llm = None
     app.state.livekit = None
     app.state.transcriber = None
+    # Extração dos sinais no servidor (docs/balanceamento.md): sessões abertas neste processo e quem cria
+    # os modelos de cada sessão (os testes trocam por um falso).
+    app.state.signs_live = Capacidade(settings.SIGNS_LIVE_MAX_SESSIONS)
+    app.state.signs_live_factory = Extrator
 
     register_exception_handlers(app)
 

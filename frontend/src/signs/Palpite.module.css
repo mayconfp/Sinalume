@@ -1,0 +1,19 @@
+/* Provisório: a mesma pílula dos sinais, mas tracejada e sem preenchimento. */
+.palpite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+  margin: 0;
+  color: var(--texto-2);
+}
+
+.pilula {
+  padding: var(--e-1) var(--e-3);
+  border: 2px dashed var(--acao);
+  border-radius: var(--raio-pilula);
+  color: var(--texto);
+  font-size: var(--t-2);
+  font-weight: var(--peso-rotulo);
+  letter-spacing: 0.02em;
+}

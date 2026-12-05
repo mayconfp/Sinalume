@@ -1,17 +1,17 @@
 /**
  * Cliente da API (fetch próprio). Regras (docs/architecture.md, 3 e 8.6):
- * - só caminhos internos /auth, /speech, /gloss, /signs, /translation e /rooms: cookies e X-CSRF-Token nunca vão para outra origem;
+ * - só caminhos internos /auth, /speech, /gloss, /signs, /translation, /tts e /rooms: cookies e X-CSRF-Token nunca vão para outra origem;
  * - credentials "same-origin", redirect "error", timeout e cancelamento;
  * - X-CSRF-Token em todo método que altera estado;
  * - refresh serializado: um só por aba e, entre abas, dentro de um Web Lock (o backend trata dois
  *   refresh simultâneos como reuso e revoga a sessão inteira);
- * - toda resposta validada por schema antes do uso; erros levam só status e código, nunca o corpo.
+ * - toda resposta validada antes do uso (JSON por schema; binário por tipo, tamanho e formato); erros levam só status e código, nunca o corpo.
  */
 import type { z } from "../lib/zod";
 
 export const CSRF_COOKIE = "__Host-sl_csrf";
 export const CSRF_HEADER = "X-CSRF-Token";
-const ALLOWED_PREFIXES = ["/auth/", "/speech/", "/gloss/", "/signs/", "/translation/", "/rooms/"] as const;
+const ALLOWED_PREFIXES = ["/auth/", "/speech/", "/gloss/", "/signs/", "/translation/", "/tts/", "/rooms/"] as const;
 // Coleções sem a barra final (POST /rooms cria uma chamada).
 const EXACT_PATHS = new Set(["/rooms"]);
 const NO_REFRESH = new Set(["/auth/login", "/auth/login/mfa", "/auth/register", "/auth/refresh", "/auth/verify-email"]);
@@ -89,6 +89,8 @@ export interface RequestOptions {
   body?: Blob;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Tipo aceito na resposta (padrão: application/json). */
+  accept?: string;
 }
 
 type SessionExpiredListener = () => void;
@@ -102,7 +104,7 @@ export function setSessionExpiredListener(listener: SessionExpiredListener): voi
 async function send(path: string, options: RequestOptions): Promise<Response> {
   assertInternalPath(path);
   const method = options.method ?? "GET";
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({ Accept: options.accept ?? "application/json" });
   let body: BodyInit | undefined;
   if (options.json !== undefined) {
     headers.set("Content-Type", "application/json");
@@ -162,7 +164,8 @@ export function refreshSession(csrfAtFailure: string | null): Promise<boolean> {
   return refreshing;
 }
 
-export async function request<T>(path: string, schema: z.ZodType<T>, options: RequestOptions = {}): Promise<T> {
+/** Envia com o refresh da sessão; erro HTTP vira ApiError (só status e código). */
+async function sendWithSession(path: string, options: RequestOptions): Promise<Response> {
   const csrfUsed = readCsrfToken();
   let response = await send(path, options);
   if (response.status === 401 && !NO_REFRESH.has(path)) {
@@ -176,6 +179,11 @@ export async function request<T>(path: string, schema: z.ZodType<T>, options: Re
   if (!response.ok) {
     throw new ApiError(response.status, codeFor(response.status), retryAfter(response));
   }
+  return response;
+}
+
+export async function request<T>(path: string, schema: z.ZodType<T>, options: RequestOptions = {}): Promise<T> {
+  const response = await sendWithSession(path, options);
   let data: unknown;
   try {
     data = await response.json();
@@ -185,6 +193,34 @@ export async function request<T>(path: string, schema: z.ZodType<T>, options: Re
   const parsed = schema.safeParse(data);
   if (!parsed.success) throw new ApiError(response.status, "resposta_invalida");
   return parsed.data;
+}
+
+export interface RespostaBinaria {
+  /** Tipo exato esperado no Content-Type (sem parâmetros). */
+  tipo: string;
+  maxBytes: number;
+  /** Conferência do formato pelos primeiros bytes (magic). */
+  formatoOk: (dados: ArrayBuffer) => boolean;
+}
+
+/** Resposta binária (ex.: a voz em WAV): tipo, tamanho e formato conferidos antes do uso. */
+export async function requestBytes(path: string, esperado: RespostaBinaria, options: RequestOptions = {}): Promise<ArrayBuffer> {
+  const response = await sendWithSession(path, { ...options, accept: esperado.tipo });
+  const tipo = (response.headers.get("Content-Type") ?? "").split(";")[0]?.trim().toLowerCase();
+  const declarado = Number(response.headers.get("Content-Length") ?? "0");
+  if (tipo !== esperado.tipo || declarado > esperado.maxBytes) {
+    throw new ApiError(response.status, "resposta_invalida");
+  }
+  let dados: ArrayBuffer;
+  try {
+    dados = await response.arrayBuffer();
+  } catch {
+    throw new ApiError(response.status, "resposta_invalida");
+  }
+  if (dados.byteLength === 0 || dados.byteLength > esperado.maxBytes || !esperado.formatoOk(dados)) {
+    throw new ApiError(response.status, "resposta_invalida");
+  }
+  return dados;
 }
 
 /** Só para os testes: zera o refresh em andamento. */

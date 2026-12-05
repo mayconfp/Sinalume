@@ -8,12 +8,15 @@
 - LiveKitDep / RoomsServiceDep: o acesso ao LiveKit criado no lifespan (None sem LIVEKIT_URL).
 - CsrfDep: double submit ligado ao sid. OriginDep: CSRF de login (Origin/Referer no CORS).
 - require_role(...): 403 se o papel não bater.
+- LiveUserDep / SignsLiveServiceDep: o WebSocket /signs/ao-vivo. Mesma autenticação do LoggedUserDep
+  (cookie, JWT, denylist, conta ativa), mas devolve None em vez de 401: o service aceita e fecha com o
+  código que a página entende (renovar a sessão e tentar de novo).
 """
 
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Request, WebSocket
 
 from src.core.config import Settings
 from src.core.kv import KeyValueStore
@@ -38,14 +41,15 @@ from src.module.auth.service import AuthContext, AuthService, RequestInfo
 from src.module.gloss.service import GlossService
 from src.module.rooms.livekit import LiveKitGateway
 from src.module.rooms.service import RoomsService
-from src.module.signs.service import SignsService
+from src.module.signs.service import SignsLiveService, SignsService, UsuarioAoVivo
 from src.module.speech.remote import RemoteTranscriber
 from src.module.speech.service import SpeechService
 from src.module.translation.llm import LlmClient
+from src.module.tts.service import TtsService
 from src.module.translation.service import TranslationService
 from src.util.crypto import Crypto
 from src.util.email import EmailSender
-from src.util.jwt_utils import InvalidAccessToken, decode_access_token
+from src.util.jwt_utils import AccessClaims, InvalidAccessToken, decode_access_token
 
 
 def get_models(request: Request) -> ModelRegistry:
@@ -168,6 +172,15 @@ def get_signs_service(
 SignsServiceDep = Annotated[SignsService, Depends(get_signs_service)]
 
 
+def get_tts_service(
+    request: Request, settings: SettingsDep, models: ModelsDep, executor: MLExecutorDep, limiter: RateLimiterDep
+) -> TtsService:
+    return TtsService(settings=settings, models=models, executor=executor, limiter=limiter, ip=client_ip(request))
+
+
+TtsServiceDep = Annotated[TtsService, Depends(get_tts_service)]
+
+
 def get_llm_client(request: Request) -> LlmClient | None:
     """None quando o LLM está desligado (sem LLM_PROVIDER): o service responde 503."""
     return getattr(request.app.state, "llm", None)
@@ -209,10 +222,9 @@ def get_rooms_service(
 RoomsServiceDep = Annotated[RoomsService, Depends(get_rooms_service)]
 
 
-async def get_current_user(request: Request, settings: SettingsDep, kv: KeyValueDep) -> AuthContext:
-    token = read_cookie(request, ACCESS_COOKIE)
+async def _valid_claims(token: str | None, settings: Settings, kv: KeyValueStore) -> AccessClaims | None:
     if token is None:
-        raise unauthorized_error()
+        return None
     try:
         claims = decode_access_token(
             token,
@@ -221,10 +233,17 @@ async def get_current_user(request: Request, settings: SettingsDep, kv: KeyValue
             audience=settings.JWT_AUDIENCE,
         )
     except InvalidAccessToken:
-        raise unauthorized_error() from None
+        return None
     if claims.role not in {role.value for role in UserRole}:
-        raise unauthorized_error()
+        return None
     if await is_session_denied(kv, claims.session_id):
+        return None
+    return claims
+
+
+async def get_current_user(request: Request, settings: SettingsDep, kv: KeyValueDep) -> AuthContext:
+    claims = await _valid_claims(read_cookie(request, ACCESS_COOKIE), settings, kv)
+    if claims is None:
         raise unauthorized_error()
     return AuthContext(user_id=claims.user_id, session_id=claims.session_id, role=claims.role, mfa=claims.mfa)
 
@@ -247,6 +266,35 @@ async def get_logged_user(ctx: CurrentUserDep, db: DatabaseDep) -> LoggedUser:
 
 
 LoggedUserDep = Annotated[LoggedUser, Depends(get_logged_user)]
+
+
+async def get_live_user(websocket: WebSocket) -> UsuarioAoVivo | None:
+    state = websocket.app.state
+    claims = await _valid_claims(read_cookie(websocket, ACCESS_COOKIE), state.settings, state.kv)
+    if claims is None or state.db is None:
+        return None
+    async with state.db.user_session(claims.user_id) as session:
+        user = await session.get(User, claims.user_id)
+    if user is None or user.deleted_at is not None or user.status != UserStatus.ACTIVE:
+        return None
+    return UsuarioAoVivo(user_id=claims.user_id, expira_em=claims.expires_at)
+
+
+def get_signs_live_service(websocket: WebSocket) -> SignsLiveService:
+    state = websocket.app.state
+    return SignsLiveService(
+        settings=state.settings,
+        models=state.models,
+        kv=state.kv,
+        limiter=state.rate_limiter,
+        capacidade=state.signs_live,
+        fabrica=state.signs_live_factory,
+        ip=client_ip(websocket),
+    )
+
+
+LiveUserDep = Annotated[UsuarioAoVivo | None, Depends(get_live_user)]
+SignsLiveServiceDep = Annotated[SignsLiveService, Depends(get_signs_live_service)]
 
 
 def check_csrf(request: Request, ctx: CurrentUserDep, settings: SettingsDep) -> None:

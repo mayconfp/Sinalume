@@ -74,6 +74,23 @@ describe("Segmentador (recorte do sinal ao vivo)", () => {
     expect(rodar(seg, 1300, 2000, "nenhuma", false)).toEqual([{ tipo: "descartada", motivo: "qualidade" }]);
   });
 
+  it("parcial: null fora do sinal; durante, a janela até agora com a folga, sem mudar o estado", () => {
+    const seg = new Segmentador(W, H);
+    rodar(seg, 0, 1000, "repouso");
+    expect(seg.parcial()).toBeNull();
+    rodar(seg, 1000, 1500, "ativa");
+    const parcial = seg.parcial();
+    if (parcial === null) throw new Error("esperava a janela parcial");
+    expect(parcial.tempoMs[0]).toBeGreaterThanOrEqual(1000 - C.ao_vivo.folga_s * 1000 - 33);
+    expect(parcial.tempoMs.at(-1)).toBeGreaterThan(1400);
+    expect(parcial.rosto.length).toBe(parcial.tempoMs.length * 52);
+    // O sinal continua e termina normalmente depois do palpite
+    rodar(seg, 1500, 2000, "ativa");
+    const eventos = rodar(seg, 2000, 3000, "repouso");
+    expect(eventos.map((e) => e.tipo)).toEqual(["janela"]);
+    expect(seg.parcial()).toBeNull();
+  });
+
   it("tempo que não cresce é ignorado, e reiniciar esquece tudo", () => {
     const seg = new Segmentador(W, H);
     rodar(seg, 0, 600, "ativa");

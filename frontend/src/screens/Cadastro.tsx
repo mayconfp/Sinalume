@@ -111,7 +111,8 @@ export function Cadastro() {
               }}
             />
             <span>
-              Li e aceito os <Link to={ROTAS.termos}>termos de uso</Link>.
+              Li e aceito os <Link to={ROTAS.termos}>termos de uso</Link> e a{" "}
+              <Link to={ROTAS.privacidade}>política de privacidade</Link>.
             </span>
           </label>
           {erros.termos ? <Status tipo="erro">{erros.termos}</Status> : null}

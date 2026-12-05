@@ -3,38 +3,22 @@
  * Transcrição e glosa ficam só no estado desta tela (somem ao sair ou no logout) e são sempre
  * renderizadas como texto. Todo estado é visual (ícone + texto), nada por som.
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { mensagemDeErro } from "../api/mensagens";
 import { vozParaGlosa, type ResultadoVoz } from "../api/voz";
-import { readPlayerOrigin } from "../config";
-import { MAX_SEGUNDOS, useGravador, type ErroGravador } from "../gravacao/useGravador";
+import { ERROS_GRAVADOR, relogio } from "../gravacao/erros";
+import { MAX_SEGUNDOS, useGravador } from "../gravacao/useGravador";
+import { Avatar, useOrigemDoPlayer } from "../player/Avatar";
 import { usePlayer } from "../player/usePlayer";
 import { Icone } from "../ui/icons";
 import { AppLayout } from "../ui/AppLayout";
 import styles from "./Falar.module.css";
 
-const ERROS_GRAVADOR: Record<ErroGravador, string> = {
-  microfone_bloqueado: "Microfone bloqueado. Libere o microfone no cadeado ao lado do endereço e grave de novo.",
-  sem_microfone: "Nenhum microfone encontrado. Conecte um microfone e grave de novo.",
-  sem_suporte: "Este navegador não grava áudio. Use um navegador atualizado.",
-  interrompida: "A gravação parou porque a aba ficou oculta ou o microfone desligou. Grave de novo.",
-  curta: "Gravação curta demais. Toque em Gravar, fale e depois toque em Parar.",
-};
-
-function relogio(segundos: number): string {
-  return `0:${String(Math.min(segundos, 59)).padStart(2, "0")}`;
-}
-
 type Fase = "ocioso" | "traduzindo";
 
 export function Falar() {
-  // O sandbox com allow-scripts + allow-same-origin só é seguro porque o player está em OUTRA origem:
-  // se a configuração apontar para a origem do próprio app, o iframe não é criado.
-  const playerOrigin = useMemo(() => {
-    const origem = readPlayerOrigin();
-    return origem !== null && origem !== window.location.origin ? origem : null;
-  }, []);
+  const playerOrigin = useOrigemDoPlayer();
   const iframe = useRef<HTMLIFrameElement | null>(null);
   const player = usePlayer(iframe, playerOrigin);
   const [fase, setFase] = useState<Fase>("ocioso");
@@ -140,16 +124,7 @@ export function Falar() {
           </h2>
           <figure className={styles.palco}>
             {playerOrigin !== null ? (
-              // eslint-disable-next-line react/iframe-missing-sandbox -- player em outra origem (127.0.0.1 x localhost; subdomínio próprio em produção), conferida acima; precisa de IndexedDB e blob: (ver docs/adr/004-avatar-vlibras-em-origem-isolada.md)
-              <iframe
-                ref={iframe}
-                className={styles.avatar}
-                src={`${playerOrigin}/`}
-                title="Avatar sinalizando em Libras"
-                sandbox="allow-scripts allow-same-origin"
-                allow=""
-                referrerPolicy="no-referrer"
-              />
+              <Avatar iframe={iframe} origem={playerOrigin} className={styles.avatar} />
             ) : (
               <div className={styles.semAvatar}>
                 <p>O avatar não está disponível agora. A tradução aparece só como texto.</p>

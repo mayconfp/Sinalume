@@ -20,18 +20,58 @@ real, ainda não tem uma solução madura. É aí que o Sinalume quer chegar.
 
 ## O que já funciona
 
-Hoje você fala no microfone, e um avatar sinaliza a frase em Libras na tela. Tudo roda no servidor do
-próprio Sinalume: o áudio é transcrito na memória e descartado, sem ser salvo, e nada da conversa vai
-para terceiros.
+| Tela | O que faz |
+| --- | --- |
+| **Falar** | Você fala no microfone e um avatar sinaliza a frase em Libras. |
+| **Sinalizar** | Você sinaliza na câmera, o Sinalume reconhece cada sinal, monta a frase em português e pode lê-la em voz alta. |
+| **Conversa** | Os dois lados num aparelho só: uma pessoa fala, a outra sinaliza, uma vez de cada. |
+| **Chamada** | Videochamada entre duas pessoas por link de convite, com legendas da fala e dos sinais dentro da chamada. |
+| **Conta** | Senha, verificação em duas etapas (MFA), aparelhos conectados, baixar os próprios dados e apagar a conta. |
+
+Nada da conversa fica guardado: o áudio é transcrito na memória e descartado, e a imagem da câmera nunca é
+gravada. O reconhecimento roda, sempre que dá, no próprio aparelho.
+
+### Os sinais que ele reconhece hoje
+
+São **30 sinais isolados**, um de cada vez, mais um "nenhum sinal" para quando a mão só passa pela frente
+da câmera:
+
+> ACONTECER · ALGORITMO · ALUNO · AMARELO · AMOR · AMÉRICA · APROVEITAR · AZUL · BALA · BANCO · BANHEIRO ·
+> BARULHO · BOM-DIA · CAMARÃO · CIENTISTA · CINCO · COMPUTADOR · CONHECER · ESPELHO · ESQUINA · FILHO · IA ·
+> J · MAÇÃ · MEDO · MELÃO · RUIM · SAPO · VACINA · VONTADE
+
+O vocabulário é o que os dados abertos permitem hoje (ver "Desafios"). Com **pessoas que o modelo nunca
+viu**, ele acerta em média **81,8%** por pessoa (17 pessoas, deixando uma de fora do treino por vez), e
+**86,8%** nos vídeos de teste separados antes do treino. Ao vivo, ainda confunde gestos comuns com
+sinais (ver "Desafios").
+
+### Aparelho primeiro, servidor quando precisa
+
+O reconhecimento tem duas partes: tirar os pontos das mãos, do corpo e do rosto de cada quadro da câmera
+(MediaPipe) e classificar o sinal a partir desses pontos (duas redes GRU pequenas). As duas rodam no
+navegador, num worker separado da tela, e tentam a GPU antes da CPU.
+
+Celular mais simples nem sempre dá conta. Por isso o Sinalume mede o próprio aparelho e decide sozinho:
+
+- se o aparelho cai abaixo de 10 quadros por segundo, a extração passa para o servidor, sem interromper
+  a pessoa: o aviso fica fixo junto da câmera;
+- o quadro vai reduzido (até 640 px, em JPEG), pela mesma origem, e existe só na memória do servidor
+  enquanto é processado: volta só com os números, nunca é gravado;
+- a cada 30 segundos o aparelho é testado de novo, e o reconhecimento volta para ele assim que ele aguenta;
+- se o servidor fica lento ou cheio, volta para o aparelho na hora;
+- a pessoa pode desligar "Usar o servidor quando o aparelho estiver lento" a qualquer momento.
+
+A troca não muda o resultado: medido em 2.385 quadros, a diferença entre extrair no aparelho e no
+servidor ficou menor que a diferença entre a GPU e a CPU do próprio aparelho. Detalhes em
+[docs/balanceamento.md](docs/balanceamento.md).
 
 ## Para onde vamos
 
-Próximas etapas:
-
-1. Reconhecer sinais pela câmera e transformá-los em texto.
-2. Montar a frase em português com ajuda de IA.
-3. Uma tela de conversa com os dois lados.
-4. A videochamada em tempo real.
+1. Um guia "Sinais que eu reconheço", com o avatar mostrando cada sinal.
+2. Calibrar o limite de confiança com webcams de verdade, de pessoas diferentes.
+3. Validar com pessoas surdas e com intérpretes, inclusive as frases montadas pela IA.
+4. Mais sinais: coleta própria, com consentimento e revisão antes do treino.
+5. Publicar (servidor próprio no Brasil, com a política de privacidade revisada).
 
 O roteiro completo, com as dependências entre as etapas, está em [docs/escopo.md](docs/escopo.md).
 
@@ -39,30 +79,36 @@ O roteiro completo, com as dependências entre as etapas, está em [docs/escopo.
 
 Reconhecer Libras pela câmera é um problema em aberto, e ninguém hoje traduz uma conversa livre em
 Libras com boa precisão. O Sinalume não promete isso. A proposta é começar pequeno, medir com honestidade
-e crescer com a comunidade surda. Os desafios principais:
+e crescer com a comunidade surda.
 
-- **Vocabulário pequeno.** Hoje o modelo reconhece 30 sinais isolados, gravados um por vez. Uma conversa
-  usa milhares.
+- **Vocabulário.** 30 sinais isolados. Uma conversa usa milhares, e o português → Libras (avatar) já
+  cobre muito mais que o caminho contrário.
+- **Dados.** Para fala existem milhões de horas gravadas. Para Libras, os conjuntos abertos têm poucas
+  pessoas e poucos sinais: o modelo atual usa o MINDS-Libras e o dataset do IFCE (CC BY 4.0), e um
+  terceiro (LIBRAS-EQT-UECE) só serve para uso não comercial. Pré-treinar com bases grandes de outras
+  línguas de sinais (Slovo, russa; PopSign, americana) foi testado e ainda não superou o modelo atual.
+- **Extração.** Tirar os pontos de cada quadro é o passo mais caro, no celular e no treino: extrair um
+  dataset grande leva dias numa máquina comum. É isso que o balanceamento acima resolve ao vivo, mas
+  ainda custa servidor.
 - **Sinalização contínua.** Numa conversa, os sinais vêm emendados, e cada um muda um pouco conforme o
-  sinal de antes e o de depois. Separar onde um termina e o outro começa é bem mais difícil que
-  reconhecer um sinal sozinho.
-- **Expressão facial.** Em Libras, o rosto faz parte da gramática: marca pergunta, negação e
-  intensidade. Hoje o rosto fica de fora de propósito, porque é dado biométrico (LGPD), e por isso
-  parte do sentido se perde.
-- **Variação entre pessoas e regiões.** Cada pessoa sinaliza do seu jeito, e há sinais diferentes de
-  uma região para outra. Um modelo que vai bem com quem ele viu pode errar com quem ele nunca viu.
-- **Câmera e iluminação.** Câmera comum, pouca luz, fundo cheio de coisas ou as mãos saindo do quadro
-  atrapalham o reconhecimento.
-- **Poucos dados abertos de Libras.** Para fala existem milhões de horas gravadas. Para Libras, os
-  conjuntos abertos têm poucas pessoas e poucos sinais.
+  de antes e o de depois. Hoje o Sinalume espera a mão parar entre um sinal e outro.
+- **Expressão facial.** Em Libras, o rosto faz parte da gramática (pergunta, negação, intensidade). O
+  modelo usa só dados derivados do rosto (52 expressões e 3 ângulos da cabeça), nunca a imagem nem a
+  malha de pontos, porque rosto é dado biométrico (LGPD). Ajuda, mas parte do sentido ainda se perde.
+- **Variação entre pessoas e regiões.** Cada pessoa sinaliza do seu jeito, e há sinais regionais. Um
+  modelo que vai bem com quem ele viu pode errar com quem ele nunca viu, e com vídeos gravados de outro
+  jeito o erro sobe.
+- **O que não é sinal.** No treino, "nenhum sinal" era só a mão fora da imagem. Ao vivo, acenar, contar
+  nos dedos ou coçar o rosto viram algum dos 30 sinais, quase sempre com confiança alta (medido na webcam:
+  19 de 20 gestos). A correção em andamento é treinar com gravações desses gestos, só em pontos, sem vídeo.
+- **Câmera e ambiente.** Pouca luz, fundo cheio de coisas ou as mãos saindo do quadro atrapalham.
+- **A frase em português.** A IA que monta a frase recebe só a glosa reconhecida, e as frases esperadas
+  ainda precisam da revisão de alguém fluente em Libras.
 
-**Quando não reconhece um sinal, o Sinalume avisa.** Abaixo de um limite de confiança, ele mostra que
-não reconheceu, em vez de chutar. Se a IA que monta a frase falhar, a tela mostra a glosa, isto é, os
-sinais reconhecidos, nunca uma frase inventada.
+**A frase nunca é inventada.** Se a IA que monta a frase falhar, a tela mostra a glosa, isto é, os sinais reconhecidos,
+nunca uma frase inventada.
 
 ## Como funciona
-
-As etapas com borda tracejada, marcadas "(a fazer)", ainda não existem.
 
 ```mermaid
 flowchart LR
@@ -70,46 +116,49 @@ flowchart LR
     B --> C["O texto vira Libras"]
     C --> D["Avatar sinaliza para a pessoa surda"]
 
-    E["Pessoa surda sinaliza na câmera (a fazer)"] --> F["Os sinais são reconhecidos (a fazer)"]
-    F --> G["Viram uma frase em português (a fazer)"]
-    G --> H["Texto e voz para a pessoa ouvinte (a fazer)"]
-
-    classDef futuro stroke-dasharray: 6 4
-    class E,F,G,H futuro
+    E["Pessoa surda sinaliza na câmera"] --> F["Os sinais são reconhecidos"]
+    F --> G["Viram uma frase em português"]
+    G --> H["Texto e voz para a pessoa ouvinte"]
 ```
 
 ## Por dentro
 
 ### Diagrama técnico
 
+Linha tracejada: caminho opcional.
+
 ```mermaid
 flowchart LR
-    subgraph ouvinte["Pessoa ouvinte"]
+    subgraph aparelho["Navegador"]
         MIC["Microfone"]
-        TELA["Texto e voz na tela (a fazer)"]
+        CAM["Câmera"]
+        subgraph worker["Worker dos sinais"]
+            MP["MediaPipe: mãos, corpo e rosto"]
+            CLS["2 GRU: mãos + rosto"]
+        end
+        AVATAR["Avatar do VLibras (iframe isolado)"]
+        TELA["Texto, legenda e voz"]
     end
-    subgraph surda["Pessoa surda"]
-        AVATAR["Avatar do VLibras sinaliza"]
-        CAM["Câmera (a fazer)"]
+
+    subgraph servidor["Servidor do Sinalume"]
+        STT["faster-whisper: fala vira texto"]
+        GLOSA["vlibras-translator: texto vira glosa"]
+        MPS["MediaPipe no servidor (aparelho lento)"]
+        CLSS["Classificar no servidor (aparelho lento)"]
+        TTS["Piper: frase vira voz"]
     end
 
-    MIC --> STT["faster-whisper: fala vira texto"]
-    STT --> GLOSA["vlibras-translator: texto vira glosa"]
-    GLOSA --> AVATAR
+    LLM["LLM: glosa vira frase"]
+    LK["LiveKit: videochamada e legendas"]
 
-    CAM --> MP["MediaPipe no navegador: landmarks (a fazer)"]
-    MP --> CLS["Classificador de sinais (a fazer)"]
-    CLS --> LLM["LLM: glosa vira frase (a fazer)"]
-    LLM --> TELA
-    LLM --> TTS["Piper: frase vira voz (a fazer)"]
-    TTS --> TELA
-
-    LK["LiveKit: videochamada entre os dois lados (a fazer)"]
-    ouvinte -.- LK
-    LK -.- surda
-
-    classDef futuro stroke-dasharray: 6 4
-    class TELA,CAM,MP,CLS,LLM,TTS,LK futuro
+    MIC --> STT --> GLOSA --> AVATAR
+    CAM --> MP --> CLS --> TELA
+    CAM -. "quadro em JPEG, só na memória" .-> MPS
+    MPS -. "só os números" .-> CLS
+    MP -.-> CLSS -.-> TELA
+    CLS --> LLM --> TELA
+    TELA --> TTS --> TELA
+    aparelho <-.-> LK
 ```
 
 ### Termos
@@ -117,8 +166,8 @@ flowchart LR
 - **Glosa** é a escrita de Libras com palavras em português, na ordem dos sinais. Por exemplo,
   "Eu fui até o mercado." vira `PASSADO EU IR ATÉ MERCADO [PONTO]` (o `[PONTO]` marca o fim da
   frase). O avatar sinaliza a glosa.
-- **Landmarks** são as coordenadas das mãos e do corpo que o MediaPipe extrai da imagem. O plano é que
-  só esses números cheguem ao servidor, nunca o vídeo.
+- **Landmarks** são as coordenadas das mãos e do corpo que o MediaPipe extrai da imagem. O classificador
+  só vê esses números, mais as 52 expressões e os 3 ângulos da cabeça; nunca a imagem.
 
 ### Decisões principais
 
@@ -139,14 +188,23 @@ flowchart LR
 
 ### Segurança e privacidade
 
-- Transcrição, glosa e avatar rodam no nosso servidor; o app e o player só se conectam à própria origem
-  (CSP `connect-src 'self'`).
-- O áudio fica só na memória durante a requisição; o texto transcrito não vai para log.
-- Nada da conversa fica guardado no navegador.
-- Cada pessoa só vê os próprios dados, também no banco (RLS: o banco filtra as linhas por usuário).
-- Cadastro, login e "esqueci a senha" respondem igual e em tempo parecido, exista ou não o e-mail.
+Segurança é regra do projeto, não etapa: toda regra está em [docs/security.md](docs/security.md), e um
+teste confere que o documento e o código continuam batendo.
 
-As regras completas estão em [docs/security.md](docs/security.md).
+- **Nada da conversa fica guardado.** Áudio só na memória durante a requisição; transcrição, glosa e
+  frase nunca vão para log, banco ou armazenamento do navegador.
+- **A câmera nunca é gravada.** Só sai do aparelho quando a extração vai para o servidor, com o aviso na
+  tela, e é descartada a cada quadro. Do rosto, só dados derivados, nunca a imagem nem a malha.
+- **A IA só recebe a glosa**, validada por um alfabeto fechado, e a saída dela é conferida por um schema
+  estrito. Texto do usuário é dado, nunca instrução.
+- **Navegador trancado.** CSP com nonce por requisição e Trusted Types, sem `unsafe-*` no app e na API.
+  As duas exceções (o player do avatar e o WebAssembly do MediaPipe) ficam isoladas e documentadas.
+- **Contas.** Senhas com Argon2id, sessão em cookie `HttpOnly` com CSRF, MFA (TOTP), senha e segundo
+  fator de novo para ações sensíveis, e as mesmas respostas, em tempo parecido, exista ou não o e-mail.
+- **Banco e API.** Cada pessoa só vê os próprios dados também no banco (RLS), rate limit em toda rota e
+  no WebSocket, e toda entrada validada com tamanho máximo.
+- **Cadeia de suprimentos.** Dependências fixadas com hash, modelos conferidos por SHA-256 antes de
+  carregar, e no CI: gitleaks, bandit, pip-audit, `npm audit` e as assinaturas dos pacotes.
 
 ### Estrutura
 
@@ -202,13 +260,14 @@ usuário da API e os bancos `sinalume` e `sinalume_test`.
 ```bash
 cd backend
 uv sync
-uv run python -m scripts.fetch_models            # Whisper large-v3-turbo, os 23.397 sinais e o player do VLibras (~1,8 GB)
+uv run python -m scripts.fetch_models            # Whisper large-v3-turbo, os 23.397 sinais e o player do VLibras, MediaPipe e a voz do Piper
 uv run python -m scripts.fetch_models --neural   # opcional: também o modelo neural do tradutor (~105 MB)
 uv run python -m scripts.fetch_models --only player   # só o build do player (13,8 MB)
 ```
 
 O script confere o SHA-256 de cada arquivo contra os manifestos versionados em `src/ml/checksums/` e não
-executa nada do que baixa.
+executa nada do que baixa. O modelo de sinais não é baixado: ele sai do `training/` (ver
+[docs/machine-learning.md](docs/machine-learning.md), seção 1.1). Sem ele, as rotas de sinais respondem 503 e o resto funciona.
 
 #### 4. Migrações e conta de administrador
 
@@ -239,7 +298,7 @@ cd frontend && npm run dev
 ```
 
 No desenvolvimento, `CORS_ALLOWED_ORIGINS` e `APP_PUBLIC_URL` do `.env` são `http://localhost:5173`, e o
-Vite repassa `/auth`, `/speech` e `/gloss` à API (por isso a API confia no `X-Forwarded-For` de
+Vite repassa as rotas da API, inclusive o WebSocket dos sinais, (por isso a API confia no `X-Forwarded-For` de
 `127.0.0.1`). O CSP no desenvolvimento é só de aviso (`Report-Only`).
 
 **Build de produção** (o mesmo que os testes de segurança usam; app em http://localhost:8000):
@@ -267,6 +326,7 @@ cd frontend
 npm run lint && npm run typecheck && npm test          # lint com regras de segurança, tipos e Vitest
 npm run build && npm run test:e2e                      # Playwright no build: segurança e acessibilidade (axe)
 E2E_VOZ=1 npm run test:e2e:voz                         # ponta a ponta com fala real (local)
+E2E_SERVIDOR=1 npm run test:e2e:servidor               # aparelho lento: extração vai para o servidor (local)
 ```
 
 - Os testes que precisam do banco são pulados se o Postgres não estiver no ar; os que precisam dos
@@ -282,30 +342,33 @@ E2E_VOZ=1 npm run test:e2e:voz                         # ponta a ponta com fala 
 
 ## Como contribuir
 
-O Sinalume ainda não aceita contribuições. O repositório será aberto quando a licença do projeto for
-definida (ver "Licença do Sinalume", abaixo).
+O código está aberto para leitura, mas ainda não aceita pull requests (ver "Licença do Sinalume",
+abaixo). Dá para ajudar de outros jeitos, e eles importam mais agora do que código:
 
-- **Pessoas surdas são muito bem-vindas** para testar e orientar o projeto: dizer o que funciona, o que
-  não funciona e o que faz falta numa conversa de verdade.
-- **Gravações de sinais só vão entrar pelo fluxo próprio do Sinalume**, com o consentimento registrado
-  antes de gravar e revisão antes de entrar no treino. Nunca por e-mail ou mensagem: por favor, não
-  envie vídeos.
+- **Pessoas surdas e intérpretes** testando e dizendo o que funciona, o que não funciona e o que faz falta
+  numa conversa de verdade.
+- **Revisão em Libras.** As frases que a IA deve montar a partir da glosa precisam de alguém fluente.
+- **Dados.** Indicar conjuntos de Libras com licença aberta (de preferência CC BY) ou pesquisas que
+  possam somar. Gravações de sinais só vão entrar pelo fluxo próprio do Sinalume, com consentimento
+  registrado antes de gravar e revisão antes do treino: **por favor, não envie vídeos** por nenhum canal.
+- **Ideias e problemas** pelas Discussions e Issues do GitHub.
 
-**Contato:**
-- Parcerias e contato direto: [LinkedIn](https://www.linkedin.com/in/maycon-felipe-ba6939304).
-- Dúvidas, sugestões e problemas: pelas Discussions e Issues do GitHub, quando o repositório for aberto.
+Falhas de segurança: siga o [SECURITY.md](SECURITY.md), nunca uma issue pública.
 
-Por favor, não envie vídeos de sinais por nenhum desses canais.
+**Contato:** parcerias e contato direto pelo [LinkedIn](https://www.linkedin.com/in/maycon-felipe-ba6939304).
 
 ## Créditos e licenças
 
-O avatar e os sinais são do VLibras (LAViD/UFPB). A lista completa de terceiros, com licenças, versões e
+O avatar e os sinais do avatar são do VLibras (LAViD/UFPB). O reconhecimento usa o MediaPipe (Google) e
+foi treinado com o MINDS-Libras e o dataset do IFCE Campus Aracati. A lista completa de terceiros, com licenças, versões e
 referências acadêmicas, está em [CREDITS.md](CREDITS.md).
 
 ### Licença do Sinalume
 
-O Sinalume **ainda não tem licença definida**, e por isso nenhum uso, cópia ou redistribuição está
-autorizado por enquanto. A escolha depende da análise das licenças do VLibras:
+**Todos os direitos reservados.** O código está público para leitura e como portfólio, mas não tem
+licença de uso: sem uma licença, ninguém está autorizado a usar, copiar, modificar ou redistribuir o
+Sinalume, no todo ou em parte. Uma licença aberta pode vir depois; ela depende da análise das licenças do
+VLibras:
 
 - os **sinais do avatar (bundles) são GPL-3.0**: distribuí-los junto com o Sinalume pode exigir que o
   projeto inteiro, ou a parte que os inclui, use uma licença compatível com a GPL-3.0;
@@ -313,4 +376,5 @@ autorizado por enquanto. A escolha depende da análise das licenças do VLibras:
 - o **modelo pt_core_news_md é CC BY-SA 4.0** e a licença do **modelo neural** ainda precisa ser
   confirmada com o LAViD.
 
-A licença será definida depois dessa análise, antes da primeira distribuição pública.
+Os componentes de terceiros continuam com as licenças deles (ver [CREDITS.md](CREDITS.md)), e os modelos
+treinados seguem as licenças das bases de dados usadas no treino.
