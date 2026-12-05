@@ -136,6 +136,15 @@ afterEach(() => {
 });
 
 describe("tela Conversa", () => {
+  it("mostra o aviso fixo da tradução automática, com o link para os Termos", async () => {
+    fakeFetch({ "/auth/me": { status: 200, body: USUARIO } });
+    instalarDispositivos();
+    await abrir();
+    const aviso = screen.getByText(/não substitui intérprete de Libras/).closest('[role="note"]');
+    expect(aviso).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Saiba mais" })).toHaveAttribute("href", "/termos#traducao-automatica");
+  });
+
   it("nada de câmera nem de microfone ao abrir: só pelo toque", async () => {
     fakeFetch({ "/auth/me": { status: 200, body: USUARIO } });
     const { getUserMedia } = instalarDispositivos();

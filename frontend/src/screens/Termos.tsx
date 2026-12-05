@@ -1,12 +1,24 @@
-import { Link } from "react-router";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router";
 
 import { ROTAS } from "../routes";
+import { ANCORA_TRADUCAO } from "../ui/AvisoTraducao";
 import { Icone } from "../ui/icons";
 import { Layout } from "../ui/Layout";
+import { LinkExterno } from "../ui/LinkExterno";
 import styles from "../ui/Texto.module.css";
 
 /** Rascunho dos termos de uso. Pendente de revisão jurídica (decisão 1 do docs/architecture.md). */
+/** Termos do VLibras, copiados em docs/referencias/vlibras-termos-2026-12-05.txt. */
+export const TERMOS_VLIBRAS = "https://vlibras.gov.br/privacy.html";
+
 export function Termos() {
+  const { hash } = useLocation();
+  // O "Saiba mais" do aviso da tradução chega com a âncora; o React Router não rola até ela sozinho.
+  useEffect(() => {
+    if (hash === `#${ANCORA_TRADUCAO}`) document.getElementById(ANCORA_TRADUCAO)?.scrollIntoView();
+  }, [hash]);
+
   return (
     <Layout estreito>
       <h1 className={styles.titulo}>Termos de uso</h1>
@@ -20,6 +32,25 @@ export function Termos() {
           O Sinalume ajuda pessoas ouvintes e pessoas surdas a conversar. Você fala, o Sinalume transcreve a sua
           fala e um avatar mostra a frase em Libras.
         </p>
+        <h2 id={ANCORA_TRADUCAO} className={styles.subtitulo}>
+          Tradução automática
+        </h2>
+        <ul>
+          <li>
+            A tradução do Sinalume é automática: o avatar, o reconhecimento de sinais e a frase montada podem errar. Ela
+            não substitui tradutor e intérprete de Libras.
+          </li>
+          <li>
+            Não use a tradução automática em cursos, aulas, palestras e outras atividades educacionais; em audiências
+            judiciais, atos oficiais e transmissões de órgãos públicos; em filmes, vídeos publicados, TV e publicidade;
+            nem em outras situações que precisem de interpretação precisa e no tempo certo. Nesses casos, contrate um
+            tradutor e intérprete de Libras.
+          </li>
+          <li>
+            O avatar e os sinais em Libras são do VLibras (governo federal, LAViD/UFPB) e seguem também os{" "}
+            <LinkExterno href={TERMOS_VLIBRAS}>Termos de Uso do VLibras</LinkExterno>.
+          </li>
+        </ul>
         <h2 className={styles.subtitulo}>Sua voz</h2>
         <ul>
           <li>O áudio é enviado ao nosso servidor só quando você toca em Gravar.</li>

@@ -26,6 +26,8 @@ module-name = "treino"
 [tool.uv]
 # Regra das duas semanas (docs/security.md) também para as dependências indiretas.
 exclude-newer = "2026-11-12T00:00:00Z"
+# Exceção de correção de segurança (permitida pela regra): filelock 4.3.0 (30 CVEs no 4.2.10, pip-audit do CI).
+exclude-newer-package = { filelock = "2026-11-23T00:00:00Z" }
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }

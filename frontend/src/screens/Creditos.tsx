@@ -1,6 +1,7 @@
 import { Layout } from "../ui/Layout";
 import { LinkExterno } from "../ui/LinkExterno";
 import styles from "../ui/Texto.module.css";
+import { TERMOS_VLIBRAS } from "./Termos";
 
 const CREDITOS = [
   {
@@ -103,6 +104,11 @@ export function Creditos() {
             </li>
           ))}
         </ul>
+        <p>
+          O avatar e os sinais do VLibras seguem também os{" "}
+          <LinkExterno href={TERMOS_VLIBRAS}>Termos de Uso do VLibras</LinkExterno>, que não autorizam a tradução
+          automática em aulas, audiências, atos oficiais e produções audiovisuais.
+        </p>
       </div>
     </Layout>
   );

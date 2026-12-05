@@ -1,0 +1,14 @@
+.aviso {
+  display: flex;
+  gap: var(--e-2);
+  align-items: flex-start;
+  margin: 0;
+  max-width: 60ch;
+  color: var(--texto-2);
+  font-size: var(--t-0);
+}
+
+.icone {
+  flex: none;
+  margin-top: 0.1em;
+}

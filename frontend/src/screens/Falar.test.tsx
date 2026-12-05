@@ -66,6 +66,14 @@ afterEach(() => {
 });
 
 describe("tela Falar", () => {
+  it("mostra o aviso fixo da tradução automática, com o link para os Termos", async () => {
+    fakeFetch({ "/auth/me": { status: 200, body: USUARIO } });
+    await abrirFalar();
+    const aviso = screen.getByText(/não substitui intérprete de Libras/).closest('[role="note"]');
+    expect(aviso).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Saiba mais" })).toHaveAttribute("href", "/termos#traducao-automatica");
+  });
+
   it("iframe do player isolado: sandbox, sem permissões, sem referrer e na origem configurada", async () => {
     fakeFetch({ "/auth/me": { status: 200, body: USUARIO } });
     const iframe = await abrirFalar();

@@ -9,7 +9,6 @@ import logging
 import math
 import shutil
 import struct
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -409,7 +408,16 @@ async def test_origem_fora_da_lista_e_recusada_no_handshake(live_app, logado, or
 
 
 @requires_db
-async def test_uma_conexao_por_usuario(live_app, logado):
+async def test_uma_conexao_por_usuario(live_app, logado, monkeypatch):
+    travas = []
+    original = live_app.state.kv.incr
+
+    async def guardar(key, *args, **kwargs):
+        if key.startswith("signs-live:conexao:") and key not in travas:
+            travas.append(key)
+        return await original(key, *args, **kwargs)
+
+    monkeypatch.setattr(live_app.state.kv, "incr", guardar)
     primeira = ClienteWs(live_app, cookies_de(logado))
     assert (await primeira.abrir())["type"] == "websocket.accept"
     segunda = ClienteWs(live_app, cookies_de(logado))
@@ -419,9 +427,8 @@ async def test_uma_conexao_por_usuario(live_app, logado):
     await primeira.enviar(quadro(1.0))  # a primeira segue funcionando
     assert (await primeira.proxima())["type"] == "websocket.send"
     # A trava é curta: se o processo cair sem apagá-la, a pessoa espera no máximo TRAVA_TTL_S
-    travas = [k for k in live_app.state.kv._data if "signs-live:conexao:" in k]
     assert len(travas) == 1
-    assert 0 < live_app.state.kv._data[travas[0]][1] - time.monotonic() <= TRAVA_TTL_S
+    assert 0 < await live_app.state.kv.ttl(travas[0]) <= TRAVA_TTL_S
     await primeira.sair()
 
 

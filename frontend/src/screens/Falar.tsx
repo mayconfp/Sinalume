@@ -13,6 +13,7 @@ import { Avatar, useOrigemDoPlayer } from "../player/Avatar";
 import { usePlayer } from "../player/usePlayer";
 import { Icone } from "../ui/icons";
 import { AppLayout } from "../ui/AppLayout";
+import { AvisoTraducao } from "../ui/AvisoTraducao";
 import styles from "./Falar.module.css";
 
 type Fase = "ocioso" | "traduzindo";
@@ -144,6 +145,7 @@ export function Falar() {
           ) : (
             <p className={styles.vazio}>Os sinais aparecem aqui.</p>
           )}
+          <AvisoTraducao />
         </section>
 
       </div>

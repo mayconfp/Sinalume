@@ -151,6 +151,14 @@ describe("formato da legenda", () => {
 });
 
 describe("legendas na chamada", () => {
+  it("mostra o aviso fixo da tradução automática, com o link para os Termos", async () => {
+    rotas();
+    await naSala();
+    const aviso = screen.getByText(/não substitui intérprete de Libras/).closest('[role="note"]');
+    expect(aviso).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Saiba mais" })).toHaveAttribute("href", "/termos#traducao-automatica");
+  });
+
   it("legenda do outro lado aparece como texto, sem interpretar HTML", async () => {
     rotas();
     const sala = await naSala();

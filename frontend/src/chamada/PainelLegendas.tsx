@@ -14,6 +14,7 @@ import { MAX_SEGUNDOS, useGravador, type ErroGravador } from "../gravacao/useGra
 import { Palpite } from "../signs/Palpite";
 import { EscolhaServidor } from "../signs/Servidor";
 import { useSinais, type ErroCamera } from "../signs/useSinais";
+import { AvisoTraducao } from "../ui/AvisoTraducao";
 import { Botao } from "../ui/Botao";
 import { Status } from "../ui/Status";
 import styles from "./PainelLegendas.module.css";
@@ -155,6 +156,7 @@ export function PainelLegendas({ legendas, enviarLegenda, trackLocal }: Props) {
           </li>
         ))}
       </ol>
+      <AvisoTraducao curto />
 
       {aviso !== null && <Status tipo="info">{aviso}</Status>}
       {gravador.erro !== null && <Status tipo="erro">{ERROS_FALA[gravador.erro]}</Status>}

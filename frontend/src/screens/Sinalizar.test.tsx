@@ -118,6 +118,15 @@ afterEach(() => {
 });
 
 describe("tela Sinalizar", () => {
+  it("mostra o aviso fixo da tradução automática, com o link para os Termos", async () => {
+    fakeFetch({ "/auth/me": { status: 200, body: USUARIO } });
+    abrir();
+    await screen.findByRole("button", { name: "Ligar câmera" });
+    const aviso = screen.getByText(/não substitui intérprete de Libras/).closest('[role="note"]');
+    expect(aviso).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Saiba mais" })).toHaveAttribute("href", "/termos#traducao-automatica");
+  });
+
   it("a câmera só é pedida no clique, sem áudio", async () => {
     fakeFetch({ "/auth/me": { status: 200, body: USUARIO } });
     const { getUserMedia } = instalarCamera();

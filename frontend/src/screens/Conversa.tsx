@@ -26,6 +26,7 @@ import { ChaveVoz, OuvirDeNovo } from "../signs/VozDaFrase";
 import { Botao } from "../ui/Botao";
 import { Icone } from "../ui/icons";
 import { AppLayout } from "../ui/AppLayout";
+import { AvisoTraducao } from "../ui/AvisoTraducao";
 import styles from "./Conversa.module.css";
 
 /** As falas mais antigas saem da tela (e da memória) depois disso. */
@@ -183,6 +184,7 @@ export function Conversa() {
               <canvas ref={tela} className={styles.pontos} hidden={!mostrarPontos} aria-hidden="true" />
             </div>
           </figure>
+          <AvisoTraducao />
 
           <div className={styles.acoes}>
             <button
