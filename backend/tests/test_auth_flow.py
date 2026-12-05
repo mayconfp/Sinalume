@@ -700,7 +700,7 @@ class _DownStore(MemoryStore):
 
         raise KeyValueUnavailableError("ConnectionError")
 
-    get = set = incr = ttl = delete = _fail
+    get = set = incr = incr_by = ttl = delete = _fail
 
 
 async def test_redis_fora_do_ar_login_e_rotas_autenticadas_dao_503(auth_client, auth_app):

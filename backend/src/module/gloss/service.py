@@ -87,8 +87,8 @@ class GlossService:
         except InferenceTimeout:
             logger.warning("Glosa passou do tempo limite (%.1f s)", self.settings.GLOSS_TIMEOUT_SECONDS)
             raise service_unavailable_error() from None
-        # Só tamanhos e tempo: nunca o texto nem a glosa.
-        logger.info(
+        # Só tamanhos e tempo: nunca o texto nem a glosa. "tokens" aqui são palavras da glosa, não credenciais.
+        logger.info(  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
             "Glosa: %d caracteres -> %d tokens em %.0f ms (%s)",
             len(text), len(tokens), (time.perf_counter() - started) * 1000, mode,
         )

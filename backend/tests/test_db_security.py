@@ -30,13 +30,20 @@ from tests.conftest import (
 
 pytestmark = requires_db
 
-RLS_TABLES = ["users", "auth_sessions", "auth_one_time_tokens", "audit_events", "auth_mfa", "auth_mfa_recovery_codes"]
+RLS_TABLES = [
+    "users", "auth_sessions", "auth_one_time_tokens", "audit_events", "auth_mfa", "auth_mfa_recovery_codes",
+    "calls", "call_participants", "call_invites",
+]
 DEFINER_FUNCTIONS = [
     "auth_lookup_by_email",
     "auth_rotate_refresh",
     "auth_consume_token",
     "auth_record_event",
     "auth_consume_recovery_code",
+    "rooms_is_participant",
+    "rooms_accept_invite",
+    "rooms_webhook_event",
+    "purge_expired",
 ]
 ROTATE = text(
     "SELECT outcome, user_id, session_id, family_id, role FROM public.auth_rotate_refresh(:old, :new, :expires_at)"

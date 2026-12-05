@@ -39,6 +39,8 @@ APP_ROUTES = (
     "/esqueci-a-senha",
     "/redefinir-senha",
     "/conta/seguranca",
+    "/chamada",
+    "/chamada/entrar",
 )
 ASSET_TYPES = {
     ".js": "text/javascript; charset=utf-8",
@@ -60,12 +62,15 @@ class FrontendBuildError(RuntimeError):
     pass
 
 
-def app_csp(nonce: str, player_origin: str) -> str:
+def app_csp(nonce: str, player_origin: str, livekit_origins: tuple[str, ...] = ()) -> str:
+    # A videochamada fala só com o servidor do LiveKit configurado (wss e https da mesma origem).
+    connect = " ".join(("'self'", *livekit_origins))
     return (
         "default-src 'none'; "
         f"script-src 'nonce-{nonce}'; "
         f"style-src 'self' 'nonce-{nonce}'; "
-        "font-src 'self'; img-src 'self'; connect-src 'self'; "
+        "font-src 'self'; img-src 'self'; "
+        f"connect-src {connect}; "
         f"frame-src {player_origin}; "
         "media-src 'none'; worker-src 'self'; manifest-src 'none'; object-src 'none'; "
         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
@@ -123,7 +128,9 @@ def load_build(dist_dir: Path, player_origin: str) -> FrontendBuild:
     return FrontendBuild(index_html=page, assets=assets)
 
 
-def mount_frontend(app: FastAPI, dist_dir: Path, player_origin: str, mediapipe_dir: Path) -> None:
+def mount_frontend(
+    app: FastAPI, dist_dir: Path, player_origin: str, mediapipe_dir: Path, livekit_origins: tuple[str, ...] = ()
+) -> None:
     build = load_build(dist_dir, player_origin)
     mediapipe = load_mediapipe(mediapipe_dir)
 
@@ -132,7 +139,7 @@ def mount_frontend(app: FastAPI, dist_dir: Path, player_origin: str, mediapipe_d
         return HTMLResponse(
             build.index_html.replace(NONCE_PLACEHOLDER, nonce),
             headers={
-                "Content-Security-Policy": app_csp(nonce, player_origin),
+                "Content-Security-Policy": app_csp(nonce, player_origin, livekit_origins),
                 # Nada vai para sites externos; o Referer continua nas chamadas à própria API.
                 "Referrer-Policy": "same-origin",
                 "Cache-Control": "no-store",

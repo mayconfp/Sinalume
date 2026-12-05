@@ -24,6 +24,16 @@ export async function confirmarEmail(token: string): Promise<void> {
   await request("/auth/verify-email", Mensagem, { method: "POST", json: { token } });
 }
 
+/** Sempre a mesma resposta, exista ou não a conta (o backend responde depois de um tempo mínimo). */
+export async function pedirNovaSenha(email: string): Promise<void> {
+  await request("/auth/password/forgot", Mensagem, { method: "POST", json: { email } });
+}
+
+/** Token de uso único do link do e-mail. Depois do sucesso, todas as sessões da conta são encerradas. */
+export async function redefinirSenha(token: string, senha: string): Promise<void> {
+  await request("/auth/password/reset", Mensagem, { method: "POST", json: { token, new_password: senha } });
+}
+
 export interface ResultadoLogin {
   /** Caminho interno pedido pelo backend (o front confere de novo). */
   next: string;

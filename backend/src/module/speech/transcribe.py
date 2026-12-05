@@ -3,6 +3,8 @@
 - `vad_filter=True`: sem fala detectada, o Whisper nem decodifica e o texto sai vazio.
 - Segunda barreira, como no próprio Whisper: segmento com `no_speech_prob` alto **e** `avg_logprob`
   baixo é descartado (é o padrão das frases inventadas, como "Legendas pela comunidade Amara.org").
+- `beam_size=5` (o padrão do Whisper): busca 5 hipóteses em vez de 1. Medido em 2026-12-04 com 5 frases
+  (docs/adr/007-transcricao-whisper.md): o tempo ficou igual ao do beam 1 nesta CPU.
 """
 
 import unicodedata
@@ -15,6 +17,7 @@ from src.module.speech.audio import SAMPLE_RATE
 
 NO_SPEECH_THRESHOLD = 0.6
 LOGPROB_THRESHOLD = -1.0
+BEAM_SIZE = 5
 
 
 @dataclass(frozen=True)
@@ -38,11 +41,16 @@ def clean_text(text: str, max_chars: int) -> str:
     return " ".join(text.split())[:max_chars]
 
 
+def keep_segment(no_speech_prob: float, avg_logprob: float) -> bool:
+    """Descarta o padrão das frases inventadas: provável silêncio **e** baixa confiança."""
+    return not (no_speech_prob > NO_SPEECH_THRESHOLD and avg_logprob < LOGPROB_THRESHOLD)
+
+
 def transcribe_audio(whisper: Any, audio: np.ndarray, max_chars: int) -> Transcription:
     segments, _info = whisper.transcribe(
         audio,
         language="pt",
-        beam_size=1,
+        beam_size=BEAM_SIZE,
         vad_filter=True,
         condition_on_previous_text=False,
         without_timestamps=True,
@@ -52,7 +60,7 @@ def transcribe_audio(whisper: Any, audio: np.ndarray, max_chars: int) -> Transcr
     for segment in segments:
         no_speech = float(segment.no_speech_prob)
         logprob = float(segment.avg_logprob)
-        kept = not (no_speech > NO_SPEECH_THRESHOLD and logprob < LOGPROB_THRESHOLD)
+        kept = keep_segment(no_speech, logprob)
         stats.append(SegmentStats(no_speech_prob=no_speech, avg_logprob=logprob, kept=kept))
         if kept and segment.text.strip():
             texts.append(segment.text.strip())

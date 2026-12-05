@@ -78,7 +78,8 @@ def tar_com(*entradas) -> bytes:
 def test_extrai_com_nome_gerado_aqui(tmp_path):
     tar = tmp_path / "a.tar"
     tar.write_bytes(tar_com((OK, b"video", tarfile.REGTYPE)))
-    out = popsign.extrair_videos(tar, tmp_path / "v", P)
+    out, truncado = popsign.extrair_videos(tar, tmp_path / "v", P)
+    assert not truncado
     assert [p.name for p, _, _ in out] == ["video_00000.mp4"]
     assert out[0][0].read_bytes() == b"video"
     assert out[0][2] == f"popsign_v1_0/game/train/TV.tar/{OK}"
@@ -98,6 +99,50 @@ def test_tar_malicioso_para_a_extracao(tmp_path, entrada):
     with pytest.raises(ValueError):
         popsign.extrair_videos(tar, tmp_path / "v", P)
     assert not (tmp_path / "fora.mp4").exists() and not (tmp_path.parent / "fora.mp4").exists()
+
+
+def _dois_videos(tmp_path):
+    """Um .tar com dois vídeos de 2 KB cada (blocos de 512 bytes: dá para cortar no meio de um)."""
+    dados = tar_com((OK, b"a" * 2048, tarfile.REGTYPE), (OK.replace("-0.mp4", "-1.mp4"), b"b" * 2048, tarfile.REGTYPE))
+    return dados
+
+
+@pytest.mark.parametrize(
+    "corte, inteiros",
+    [
+        (512 * 1 + 512 + 2048 + 512 + 1024, 1),  # no meio do 2º vídeo
+        (512 * 1 + 512 + 2048 + 100, 1),  # no meio do cabeçalho do 2º
+        (512 * 1 + 512 + 1024, 0),  # no meio do 1º vídeo
+    ],
+)
+def test_tar_cortado_no_servidor_aproveita_so_os_videos_inteiros(tmp_path, corte, inteiros):
+    tar = tmp_path / "a.tar"
+    tar.write_bytes(_dois_videos(tmp_path)[:corte])
+    out, truncado = popsign.extrair_videos(tar, tmp_path / "v", P)
+    assert truncado
+    assert len(out) == inteiros
+    for caminho, _, _ in out:
+        assert caminho.read_bytes() == b"a" * 2048
+    # o vídeo cortado não fica no disco
+    assert sorted(f.name for f in (tmp_path / "v").glob("*")) == [c.name for c, _, _ in out]
+
+
+def test_tar_inteiro_nao_e_marcado_como_truncado(tmp_path):
+    tar = tmp_path / "a.tar"
+    tar.write_bytes(_dois_videos(tmp_path))
+    out, truncado = popsign.extrair_videos(tar, tmp_path / "v", P)
+    assert not truncado and len(out) == 2
+
+
+def test_pacote_truncado_fica_registrado_na_marca(tmp_path, monkeypatch):
+    import treino.extrair
+
+    monkeypatch.setattr(treino.extrair, "rodar", lambda tarefas, base, processos, log: len(tarefas))
+    prep = popsign.Preparado(P, [(tmp_path / "x.mp4", None, "f")] * 38, 1.0, tmp_path / "tmp", truncado=True)
+    linhas = []
+    popsign.extrair_preparado(tmp_path, prep, 1, log=linhas.append)
+    assert popsign.feito(tmp_path, P).read_text(encoding="utf-8") == "truncado no servidor: 38 vídeos inteiros\n"
+    assert "TRUNCADO NO SERVIDOR" in linhas[0]
 
 
 def test_video_grande_demais_e_recusado(tmp_path, monkeypatch):

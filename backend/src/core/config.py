@@ -129,6 +129,15 @@ class Settings(BaseSettings):
     SPEECH_MAX_TEXT_CHARS: int = Field(default=2_000, ge=100, le=10_000)
     SPEECH_TIMEOUT_SECONDS: float = Field(default=30.0, ge=1.0, le=300.0)
     SPEECH_RATE_LIMIT: str = Field(default="10/minute", max_length=64)
+    # Retenção agendada (docs/architecture.md): sessões, tokens e chamadas vencidos
+    # há mais deste prazo são apagados. 0 em RETENTION_INTERVAL_HOURS desliga a agenda (fica o script).
+    DATA_RETENTION_DAYS: int = Field(default=30, ge=1, le=3650)
+    RETENTION_INTERVAL_HOURS: float = Field(default=6.0, ge=0.0, le=168.0)
+    # Quem transcreve (docs/architecture.md). "groq" manda a voz para fora do Brasil
+    # (LGPD, art. 33): só com a política de privacidade citando o provedor.
+    TRANSCRIPTION_PROVIDER: Literal["local", "groq"] = "local"
+    GROQ_API_KEY: SecretStr = SecretStr("")
+    GROQ_TIMEOUT_SECONDS: float = Field(default=15.0, ge=1.0, le=60.0)
     # Sinais (docs/machine-learning.md): uma requisição por sinal recortado na câmera
     SIGNS_RATE_LIMIT: str = Field(default="2/second", max_length=64)
     SIGNS_HOURLY_LIMIT: str = Field(default="600/hour", max_length=64)
@@ -139,7 +148,31 @@ class Settings(BaseSettings):
     GLOSS_TIMEOUT_SECONDS: float = Field(default=5.0, ge=0.5, le=60.0)
     GLOSS_RATE_LIMIT: str = Field(default="30/minute", max_length=64)
     GLOSS_DEFAULT_MODE: Literal["regras", "neural"] = "regras"
-    WHISPER_MODEL_DIR: Path = BACKEND_DIR / "models" / "whisper-small"
+
+    # translation/ (glosa → frase, via LLM; docs/ai-and-translation.md). Sem LLM_PROVIDER, a rota responde 503.
+    LLM_PROVIDER: Literal["openai"] | None = None
+    LLM_API_KEY: SecretStr = SecretStr("")
+    LLM_MODEL: str = Field(default="", max_length=64)
+    LLM_REASONING_EFFORT: Literal["minimal", "low", "medium", "high"] | None = None
+    LLM_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=60.0)
+    LLM_MAX_TOKENS: int = Field(default=300, ge=50, le=4_000)
+    # Teto de gasto em tokens (somados do `usage` de cada resposta), por usuário e por dia.
+    LLM_USER_BUDGET_LIMIT: int = Field(default=100_000, ge=1_000, le=10_000_000)
+    # Soma de todos os usuários por dia: protege contra muitas contas.
+    LLM_GLOBAL_DAILY_TOKENS: int = Field(default=2_000_000, ge=10_000, le=1_000_000_000)
+    TRANSLATION_RATE_LIMIT: str = Field(default="20/minute", max_length=64)
+
+    # rooms/ (videochamada com convite; docs/architecture.md). Sem LIVEKIT_URL, as rotas respondem 503.
+    LIVEKIT_URL: str | None = Field(default=None, max_length=200)
+    LIVEKIT_API_KEY: str = Field(default="", max_length=128)
+    LIVEKIT_API_SECRET: SecretStr = SecretStr("")
+    CALL_TTL_MINUTES: int = Field(default=120, ge=10, le=480)
+    CALL_INVITE_TTL_MINUTES: int = Field(default=15, ge=1, le=60)
+    LIVEKIT_TOKEN_TTL_SECONDS: int = Field(default=600, ge=60, le=3600)
+    ROOMS_RATE_LIMIT: str = Field(default="30/minute", max_length=64)
+    ROOMS_ACCEPT_RATE_LIMIT: str = Field(default="10/minute", max_length=64)
+    LIVEKIT_WEBHOOK_RATE_LIMIT: str = Field(default="300/minute", max_length=64)
+    WHISPER_MODEL_DIR: Path = BACKEND_DIR / "models" / "whisper-large-v3-turbo"
     VLIBRAS_MODEL_DIR: Path = BACKEND_DIR / "models" / "vlibras-v1.3.4"
     SIGNS_MODEL_DIR: Path = BACKEND_DIR / "models" / "signs"
     # Modelos do MediaPipe (.task) servidos ao navegador junto com o build (src/web/frontend.py)
@@ -165,6 +198,56 @@ class Settings(BaseSettings):
             if origin.endswith("/"):
                 raise ValueError("origem não pode terminar com '/'")
         return origins
+
+    @field_validator("LLM_PROVIDER", "LLM_REASONING_EFFORT", mode="before")
+    @classmethod
+    def _empty_is_none(cls, value: object) -> object:
+        # No .env, "LLM_PROVIDER=" (vazio) quer dizer "desligado".
+        return None if value == "" else value
+
+    @field_validator("TRANSCRIPTION_PROVIDER", mode="before")
+    @classmethod
+    def _empty_provider_is_local(cls, value: object) -> object:
+        # "TRANSCRIPTION_PROVIDER=" (vazio, como no .env.example) quer dizer o padrão: local.
+        return "local" if value == "" else value
+
+    @field_validator("LIVEKIT_URL", mode="before")
+    @classmethod
+    def _empty_livekit_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("LIVEKIT_URL")
+    @classmethod
+    def _check_livekit_url(cls, value: str | None) -> str | None:
+        # Só a origem do servidor: ws(s)://host[:porta]. Vai para o CSP do app (connect-src).
+        if value is None:
+            return None
+        scheme, sep, rest = value.partition("://")
+        if scheme not in ("ws", "wss") or not sep or not rest:
+            raise ValueError("use wss://host[:porta]")
+        if any(char in rest for char in "/?#@*\\ \"'<>;,") or rest.endswith(":"):
+            raise ValueError("só a origem: wss://host[:porta], sem caminho nem '/' no final")
+        return value
+
+    @property
+    def livekit_enabled(self) -> bool:
+        return self.LIVEKIT_URL is not None
+
+    @property
+    def livekit_http_origin(self) -> str | None:
+        """A mesma origem em http(s): o livekit-client também a consulta por fetch."""
+        if self.LIVEKIT_URL is None:
+            return None
+        return "https" + self.LIVEKIT_URL[3:] if self.LIVEKIT_URL.startswith("wss") else "http" + self.LIVEKIT_URL[2:]
+
+    @field_validator("LLM_MODEL")
+    @classmethod
+    def _check_llm_model(cls, value: str) -> str:
+        # Nome de modelo: letras, dígitos e . - _ : / (ex.: gpt-4.1-mini). Nada que monte URL ou header.
+        allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_:/")
+        if any(char not in allowed for char in value):
+            raise ValueError("use só letras, dígitos e . - _ : /")
+        return value
 
     @field_validator("FRONTEND_DIST_DIR", mode="before")
     @classmethod
@@ -210,8 +293,12 @@ class Settings(BaseSettings):
         "AUTH_MFA_RATE_LIMIT",
         "SPEECH_RATE_LIMIT",
         "GLOSS_RATE_LIMIT",
+        "TRANSLATION_RATE_LIMIT",
         "SIGNS_RATE_LIMIT",
         "SIGNS_HOURLY_LIMIT",
+        "ROOMS_RATE_LIMIT",
+        "ROOMS_ACCEPT_RATE_LIMIT",
+        "LIVEKIT_WEBHOOK_RATE_LIMIT",
     )
     @classmethod
     def _check_rate_limit(cls, value: str) -> str:
@@ -287,6 +374,45 @@ def _database_problems(settings: Settings) -> list[str]:
     return problems
 
 
+def _llm_problems(settings: Settings) -> list[str]:
+    """Só com o LLM ligado. As mensagens citam nomes de variáveis, nunca a chave."""
+    if settings.LLM_PROVIDER is None:
+        return []
+    problems = []
+    key = settings.LLM_API_KEY.get_secret_value()
+    if len(key) < 20 or any(char.isspace() for char in key):
+        problems.append("LLM_API_KEY: obrigatória com LLM_PROVIDER definido (e sem espaços)")
+    if not settings.LLM_MODEL:
+        problems.append("LLM_MODEL: obrigatório com LLM_PROVIDER definido")
+    return problems
+
+
+def _transcription_problems(settings: Settings) -> list[str]:
+    """Só no modo groq. A mensagem nunca tem a chave."""
+    if settings.TRANSCRIPTION_PROVIDER != "groq":
+        return []
+    key = settings.GROQ_API_KEY.get_secret_value()
+    if len(key) < 20 or any(char.isspace() for char in key):
+        return ["GROQ_API_KEY: obrigatória com TRANSCRIPTION_PROVIDER=groq (e sem espaços)"]
+    return []
+
+
+def _livekit_problems(settings: Settings) -> list[str]:
+    """Só com a chamada ligada (LIVEKIT_URL definido). As mensagens nunca têm a chave nem o segredo."""
+    if not settings.livekit_enabled:
+        return []
+    problems = []
+    key = settings.LIVEKIT_API_KEY
+    if not key or any(char.isspace() for char in key):
+        problems.append("LIVEKIT_API_KEY: obrigatória com LIVEKIT_URL definido (e sem espaços)")
+    secret = settings.LIVEKIT_API_SECRET.get_secret_value()
+    if len(secret) < MIN_SECRET_LENGTH or any(char.isspace() for char in secret):
+        problems.append(f"LIVEKIT_API_SECRET: obrigatório com LIVEKIT_URL definido, com {MIN_SECRET_LENGTH}+ caracteres")
+    if settings.is_production and not (settings.LIVEKIT_URL or "").startswith("wss://"):
+        problems.append("LIVEKIT_URL: em produção, precisa ser wss://")
+    return problems
+
+
 def validate_critical_secrets(settings: Settings) -> None:
     """Confere segredos e regras de produção. Reporta todos os problemas de uma vez."""
     problems: list[str] = []
@@ -311,6 +437,10 @@ def validate_critical_secrets(settings: Settings) -> None:
 
     if settings.GLOSS_DEFAULT_MODE == "neural" and not settings.VLIBRAS_NEURAL_ENABLED:
         problems.append("GLOSS_DEFAULT_MODE=neural exige VLIBRAS_NEURAL_ENABLED=true (modelo neural carregado)")
+
+    problems.extend(_llm_problems(settings))
+    problems.extend(_livekit_problems(settings))
+    problems.extend(_transcription_problems(settings))
 
     if settings.is_production:
         if any(not origin.startswith("https://") for origin in settings.CORS_ALLOWED_ORIGINS):

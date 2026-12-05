@@ -2,10 +2,14 @@ import { Navigate, Route, Routes } from "react-router";
 
 import { ROTAS } from "./routes";
 import { Aviso } from "./screens/Aviso";
+import { Chamada } from "./screens/Chamada";
 import { Cadastro } from "./screens/Cadastro";
 import { Creditos } from "./screens/Creditos";
 import { Entrar } from "./screens/Entrar";
+import { EsqueciSenha } from "./screens/EsqueciSenha";
+import { EntrarNaChamada } from "./screens/EntrarNaChamada";
 import { Falar } from "./screens/Falar";
+import { RedefinirSenha } from "./screens/RedefinirSenha";
 import { Seguranca } from "./screens/Seguranca";
 import { Sinalizar } from "./screens/Sinalizar";
 import { Sobre } from "./screens/Sobre";
@@ -15,7 +19,6 @@ import { RotaProtegida } from "./sessao/RotaProtegida";
 import { SessaoProvider } from "./sessao/Sessao";
 import { ErroInesperado } from "./ui/ErroInesperado";
 
-const AVISO_SENHA = "Esta tela ainda não está pronta. Fale com o suporte para trocar a senha.";
 
 export function App() {
   return (
@@ -50,11 +53,21 @@ export function App() {
               </RotaProtegida>
             }
           />
+          <Route
+            path={ROTAS.chamada}
+            element={
+              <RotaProtegida>
+                <Chamada />
+              </RotaProtegida>
+            }
+          />
+          {/* Sem RotaProtegida: a tela lê o convite do endereço antes de mandar para Entrar. */}
+          <Route path={ROTAS.entrarNaChamada} element={<EntrarNaChamada />} />
           <Route path={ROTAS.termos} element={<Termos />} />
           <Route path={ROTAS.creditos} element={<Creditos />} />
           <Route path={ROTAS.sobre} element={<Sobre />} />
-          <Route path={ROTAS.esqueciSenha} element={<Aviso titulo="Esqueci a senha" mensagem={AVISO_SENHA} />} />
-          <Route path={ROTAS.redefinirSenha} element={<Aviso titulo="Redefinir senha" mensagem={AVISO_SENHA} />} />
+          <Route path={ROTAS.esqueciSenha} element={<EsqueciSenha />} />
+          <Route path={ROTAS.redefinirSenha} element={<RedefinirSenha />} />
           <Route path="*" element={<Aviso titulo="Página não encontrada" mensagem="Este endereço não existe no Sinalume." />} />
         </Routes>
       </SessaoProvider>

@@ -18,7 +18,7 @@ torch = pytest.importorskip("torch")
 
 MARKER = "CODIGO_DO_PICKLE_EXECUTADO"
 # Baixados por `uv run python -m scripts.fetch_models` (ver docs/architecture.md).
-REAL_WHISPER = Path(__file__).resolve().parents[1] / "models" / "whisper-small"
+REAL_WHISPER = Path(__file__).resolve().parents[1] / "models" / "whisper-large-v3-turbo"
 REAL_VLIBRAS = Path(__file__).resolve().parents[1] / "models" / "vlibras-v1.3.4"
 
 

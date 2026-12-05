@@ -15,6 +15,8 @@ export const ROTAS = {
   esqueciSenha: "/esqueci-a-senha",
   redefinirSenha: "/redefinir-senha",
   seguranca: "/conta/seguranca",
+  chamada: "/chamada",
+  entrarNaChamada: "/chamada/entrar",
 } as const;
 
 export type Rota = (typeof ROTAS)[keyof typeof ROTAS];

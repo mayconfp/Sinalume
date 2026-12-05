@@ -202,7 +202,7 @@ usuário da API e os bancos `sinalume` e `sinalume_test`.
 ```bash
 cd backend
 uv sync
-uv run python -m scripts.fetch_models            # Whisper small, os 23.397 sinais e o player do VLibras (~0,7 GB)
+uv run python -m scripts.fetch_models            # Whisper large-v3-turbo, os 23.397 sinais e o player do VLibras (~1,8 GB)
 uv run python -m scripts.fetch_models --neural   # opcional: também o modelo neural do tradutor (~105 MB)
 uv run python -m scripts.fetch_models --only player   # só o build do player (13,8 MB)
 ```

@@ -15,6 +15,7 @@ import { SeloSinalume } from "./Marca";
 const ITENS: readonly { rota: string; nome: string; icone: NomeIcone }[] = [
   { rota: ROTAS.falar, nome: "Falar", icone: "gravar" },
   { rota: ROTAS.sinalizar, nome: "Sinalizar", icone: "sinalizando" },
+  { rota: ROTAS.chamada, nome: "Chamada", icone: "camera" },
   { rota: ROTAS.seguranca, nome: "Segurança", icone: "escudo" },
   { rota: ROTAS.sobre, nome: "Sobre", icone: "info" },
 ];

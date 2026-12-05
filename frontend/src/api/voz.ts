@@ -27,3 +27,19 @@ export function vozParaGlosa(audio: Blob, signal?: AbortSignal): Promise<Resulta
     ...(signal ? { signal } : {}),
   });
 }
+
+export const Transcricao = z.object({
+  texto: z.string().max(2_000),
+  duracao_segundos: z.number().min(0).max(120),
+});
+export type Transcricao = z.infer<typeof Transcricao>;
+
+/** Áudio gravado → só o texto (legenda da chamada). O áudio vai como corpo bruto e não é guardado. */
+export function transcrever(audio: Blob, signal?: AbortSignal): Promise<Transcricao> {
+  return request("/speech/transcribe", Transcricao, {
+    method: "POST",
+    body: audio,
+    timeoutMs: TEMPO_LIMITE_VOZ_MS,
+    ...(signal ? { signal } : {}),
+  });
+}

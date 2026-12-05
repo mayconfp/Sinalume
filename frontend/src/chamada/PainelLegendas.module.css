@@ -1,0 +1,114 @@
+/* Legendas da chamada: cada fala é uma linha de texto grande, legível de longe; quem disse vem antes. */
+.painel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  min-width: 0;
+  padding: var(--e-5);
+  background: var(--branco);
+  border: 1px solid var(--linha-suave);
+  border-radius: var(--raio-palco);
+}
+
+.titulo {
+  margin: 0;
+  font-size: var(--t-1);
+  font-weight: var(--peso-marca);
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.vazio {
+  color: var(--grafite);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  padding: var(--e-2) var(--e-3);
+  border-left: 4px solid var(--linha);
+  border-radius: 0 var(--raio-botao) var(--raio-botao) 0;
+  background: var(--nevoa);
+}
+
+/* O outro lado em turquesa (borda), o próprio em cinza: forma e cor, além do rótulo escrito. */
+.item[data-de="outro"] {
+  border-left-color: var(--turquesa);
+  background: var(--turquesa-clara);
+}
+
+.quem {
+  font-size: 0.85rem;
+  font-weight: var(--peso-rotulo);
+  color: var(--grafite);
+}
+
+.texto {
+  font-size: var(--t-1);
+  overflow-wrap: anywhere;
+}
+
+.item[data-tipo="sinal"] .texto,
+.item[data-tipo="glosa"] .texto {
+  font-weight: var(--peso-rotulo);
+  letter-spacing: 0.02em;
+}
+
+.gravando {
+  margin: 0;
+  color: var(--sinal);
+  font-weight: var(--peso-rotulo);
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.previa {
+  position: relative;
+  width: 100%;
+  max-width: 20rem;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--raio-botao);
+  overflow: hidden;
+  background: var(--anil);
+}
+
+.previa[hidden] {
+  display: none;
+}
+
+.video,
+.pontos {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.pontos {
+  pointer-events: none;
+}
+
+.carregando {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding: var(--e-2);
+  color: var(--branco);
+  text-align: center;
+}

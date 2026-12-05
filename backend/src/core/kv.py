@@ -20,6 +20,8 @@ class KeyValueStore(Protocol):
     async def take(self, key: str) -> str | None: ...  # lê e apaga, atômico (GETDEL)
     async def set(self, key: str, value: str, ttl_seconds: int) -> None: ...
     async def incr(self, key: str, ttl_seconds: int) -> int: ...
+    # Soma `amount` (>= 0); o TTL vale só quando a chave nasce (contadores por janela).
+    async def incr_by(self, key: str, amount: int, ttl_seconds: int) -> int: ...
     async def ttl(self, key: str) -> int: ...
     async def delete(self, *keys: str) -> None: ...
     async def reset(self) -> None: ...
@@ -52,11 +54,16 @@ class MemoryStore:
         self._data[PREFIX + key] = (value, time.monotonic() + ttl_seconds)
 
     async def incr(self, key: str, ttl_seconds: int) -> int:
+        return await self.incr_by(key, 1, ttl_seconds)
+
+    async def incr_by(self, key: str, amount: int, ttl_seconds: int) -> int:
+        if amount < 0:
+            raise ValueError("amount precisa ser >= 0")
         item = self._alive(key)
         if item is None:
-            self._data[PREFIX + key] = ("1", time.monotonic() + ttl_seconds)
-            return 1
-        value = int(item[0]) + 1
+            self._data[PREFIX + key] = (str(amount), time.monotonic() + ttl_seconds)
+            return amount
+        value = int(item[0]) + amount
         self._data[PREFIX + key] = (str(value), item[1])
         return value
 
@@ -99,10 +106,16 @@ class RedisStore:
         await self._run(self._redis.set(PREFIX + key, value, ex=max(1, ttl_seconds)))
 
     async def incr(self, key: str, ttl_seconds: int) -> int:
+        return await self.incr_by(key, 1, ttl_seconds)
+
+    async def incr_by(self, key: str, amount: int, ttl_seconds: int) -> int:
+        if amount < 0:
+            raise ValueError("amount precisa ser >= 0")
+
         async def _incr() -> int:
             async with self._redis.pipeline(transaction=True) as pipe:
-                pipe.incr(PREFIX + key)
-                pipe.expire(PREFIX + key, max(1, ttl_seconds), nx=True)  # TTL só na primeira falha
+                pipe.incrby(PREFIX + key, amount)
+                pipe.expire(PREFIX + key, max(1, ttl_seconds), nx=True)  # TTL só quando a chave nasce
                 value, _ = await pipe.execute()
             return int(value)
 

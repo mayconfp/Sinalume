@@ -23,7 +23,7 @@ from src.ml import safe_load
 
 logger = logging.getLogger("src.ml")
 
-WHISPER_MANIFEST = safe_load.CHECKSUMS_DIR / "whisper-small.sha256"
+WHISPER_MANIFEST = safe_load.CHECKSUMS_DIR / "whisper-large-v3-turbo.sha256"
 VLIBRAS_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-v1.3.4.sha256"
 # Pickles que vêm dentro do próprio pacote vlibras-translator (tagger.pkl, via joblib).
 VLIBRAS_PACKAGE_MANIFEST = safe_load.CHECKSUMS_DIR / "vlibras-translator-1.3.3-package.sha256"
@@ -38,6 +38,7 @@ class ModelLoadError(RuntimeError):
 
 @dataclass(frozen=True)
 class ModelRegistry:
+    # None com a transcrição remota (TRANSCRIPTION_PROVIDER=groq).
     whisper: Any
     translator: Any
     neural_enabled: bool
@@ -116,9 +117,14 @@ def _verify(model_dir: Path, manifest: Path, label: str) -> None:
 
 
 def load_models(settings: Settings) -> ModelRegistry:
-    _verify(settings.WHISPER_MODEL_DIR, WHISPER_MANIFEST, "Whisper")
-    whisper = _create_whisper(settings.WHISPER_MODEL_DIR)
-    logger.info("Whisper carregado de %s", _shown(settings.WHISPER_MODEL_DIR))
+    # Com a transcrição remota, o Whisper local nem é carregado (2 a 3 GB de RAM a menos).
+    whisper = None
+    if settings.TRANSCRIPTION_PROVIDER == "local":
+        _verify(settings.WHISPER_MODEL_DIR, WHISPER_MANIFEST, "Whisper")
+        whisper = _create_whisper(settings.WHISPER_MODEL_DIR)
+        logger.info("Whisper carregado de %s", _shown(settings.WHISPER_MODEL_DIR))
+    else:
+        logger.info("Transcrição remota (%s): Whisper local não carregado", settings.TRANSCRIPTION_PROVIDER)
 
     _verify(_vlibras_package_dir(), VLIBRAS_PACKAGE_MANIFEST, "vlibras-translator")
     translator = _create_translator()

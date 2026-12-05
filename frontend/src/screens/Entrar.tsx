@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { entrar, entrarComCodigo, lerSegundoFator } from "../api/auth";
 import { mensagemDeErro } from "../api/mensagens";
@@ -19,6 +19,8 @@ type Etapa = "senha" | "codigo";
 export function Entrar() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  // Vindo de "Criar senha nova": o estado da navegação diz só que a troca deu certo, nada mais.
+  const senhaTrocada = (useLocation().state as { senhaTrocada?: unknown } | null)?.senhaTrocada === true;
   const { recarregar } = useSessao();
   const [etapa, setEtapa] = useState<Etapa>("senha");
   const [email, setEmail] = useState("");
@@ -151,6 +153,7 @@ export function Entrar() {
   return (
     <Layout variante="conta">
       <h1 className={texto.titulo}>Entrar</h1>
+      {senhaTrocada ? <Status tipo="sucesso">Senha trocada. Entre com a senha nova.</Status> : null}
       <form className={form.formulario} method="post" noValidate onSubmit={(evento) => {
           evento.preventDefault();
           void enviarSenha();

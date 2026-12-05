@@ -71,6 +71,27 @@ function instalarCamera(opcoes: { negar?: boolean } = {}) {
   return { track, getUserMedia };
 }
 
+/** Liga a câmera e faz o worker mandar um sinal; espera ele aparecer na lista. */
+async function reconhecer(sinal: string) {
+  instalarCamera();
+  abrir();
+  await userEvent.click(await screen.findByRole("button", { name: "Ligar câmera" }));
+  const worker = WorkerFalso.ultimo;
+  if (worker === null) throw new Error("worker não criado");
+  worker.responder({ tipo: "pronto" });
+  processados(worker, 20, 600);
+  worker.responder(SINAL);
+  await screen.findByText(sinal, { selector: "li" });
+}
+
+function rotasComSinal(sinal: string, traducao: Parameters<typeof fakeFetch>[0][string]) {
+  return fakeFetch({
+    "/auth/me": { status: 200, body: USUARIO },
+    "/signs/classificar": { status: 200, body: { sinal, candidatos: [{ sinal, probabilidade: 0.9 }] } },
+    "/translation/sentence": traducao,
+  });
+}
+
 function abrir() {
   return render(
     <MemoryRouter initialEntries={["/sinalizar"]}>
@@ -189,5 +210,64 @@ describe("tela Sinalizar", () => {
       expect(screen.getByRole("status")).toHaveTextContent("Câmera bloqueada");
     });
     expect(WorkerFalso.ultimo).toBeNull();
+  });
+
+  it("Montar frase manda só os sinais e mostra a frase como texto", async () => {
+    const { chamadas } = rotasComSinal("AZUL", { status: 200, body: { frase: "<i>Azul.</i>", glosa: "AZUL" } });
+    await reconhecer("AZUL");
+    await userEvent.click(screen.getByRole("button", { name: "Montar frase" }));
+    expect(await screen.findByText("<i>Azul.</i>")).toBeInTheDocument(); // texto, nunca HTML
+    expect(screen.getByRole("heading", { level: 3, name: "Frase" })).toBeInTheDocument();
+    const envio = chamadas.find((c) => c.path === "/translation/sentence");
+    expect(envio?.init.method).toBe("POST");
+    expect(typeof envio?.init.body).toBe("string");
+    expect(JSON.parse(envio?.init.body as string)).toEqual({ tokens: ["AZUL"] });
+    expect(headerDe(envio, "X-CSRF-Token")).toBe("csrf-1");
+  });
+
+  it("sem sinais reconhecidos o botão fica desligado", async () => {
+    fakeFetch({ "/auth/me": { status: 200, body: USUARIO } });
+    instalarCamera();
+    abrir();
+    expect(await screen.findByRole("button", { name: "Montar frase" })).toBeDisabled();
+  });
+
+  it("sinal fora do alfabeto de glosa não vai para a tradução", async () => {
+    const { chamadas } = rotasComSinal("<b>AZUL</b>", { status: 200, body: { frase: "x", glosa: "x" } });
+    await reconhecer("<b>AZUL</b>");
+    expect(screen.getByRole("button", { name: "Montar frase" })).toBeDisabled();
+    expect(chamadas.some((c) => c.path === "/translation/sentence")).toBe(false);
+  });
+
+  it.each([
+    ["LLM fora do ar (503)", { status: 503, body: { detail: "Não foi possível montar a frase" } }, "Não deu para montar a frase"],
+    ["teto atingido (429)", { status: 429, body: { detail: "Limite" }, headers: { "Retry-After": "60" } }, "Limite de frases atingido"],
+    ["resposta fora do formato", { status: 200, body: { frase: 123, glosa: "AZUL" } }, "Não deu para montar a frase"],
+  ])("%s: mostra a glosa, nunca uma frase inventada", async (_caso, resposta, aviso) => {
+    rotasComSinal("AZUL", resposta);
+    await reconhecer("AZUL");
+    await userEvent.click(screen.getByRole("button", { name: "Montar frase" }));
+    expect(await screen.findByRole("heading", { level: 3, name: new RegExp(aviso) })).toBeInTheDocument();
+    expect(screen.getByText("AZUL", { selector: "p" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3, name: "Frase" })).toBeNull();
+  });
+
+  it("Limpar apaga os sinais e a frase", async () => {
+    rotasComSinal("AZUL", { status: 200, body: { frase: "Azul.", glosa: "AZUL" } });
+    await reconhecer("AZUL");
+    await userEvent.click(screen.getByRole("button", { name: "Montar frase" }));
+    await screen.findByText("Azul.");
+    await userEvent.click(screen.getByRole("button", { name: "Limpar" }));
+    expect(screen.queryByText("Azul.")).toBeNull();
+    expect(screen.queryByText("AZUL", { selector: "li" })).toBeNull();
+  });
+
+  it("a frase não vai para o armazenamento do navegador", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    rotasComSinal("AZUL", { status: 200, body: { frase: "Azul.", glosa: "AZUL" } });
+    await reconhecer("AZUL");
+    await userEvent.click(screen.getByRole("button", { name: "Montar frase" }));
+    await screen.findByText("Azul.");
+    expect(setItem).not.toHaveBeenCalled();
   });
 });

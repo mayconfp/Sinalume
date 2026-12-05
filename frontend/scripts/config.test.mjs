@@ -19,8 +19,8 @@ describe("servidor do Vite", () => {
     for (const script of Object.values(pkg.scripts)) expect(script).not.toMatch(/--host/);
   });
 
-  it("repassa à API só /auth, /speech, /gloss, /signs e os .task do MediaPipe, sem prefixo e com o IP real", () => {
-    expect(Object.keys(viteConfig.server.proxy).sort()).toEqual(["/assets/mediapipe", "/auth", "/gloss", "/signs", "/speech"]);
+  it("repassa à API só /auth, /speech, /gloss, /signs, /translation, /rooms e os .task do MediaPipe, sem prefixo e com o IP real", () => {
+    expect(Object.keys(viteConfig.server.proxy).sort()).toEqual(["/assets/mediapipe", "/auth", "/gloss", "/rooms", "/signs", "/speech", "/translation"]);
     for (const rule of Object.values(viteConfig.server.proxy)) {
       expect(rule.target).toBe("http://127.0.0.1:8000");
       expect(rule.xfwd).toBe(true);

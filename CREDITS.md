@@ -13,7 +13,7 @@ Sinalume ainda não foi definida (ver a seção "Licença" do [README](README.md
 | [vlibras-translator](https://github.com/spbgovbr-vlibras/vlibras-translator-text-core), LAViD/UFPB | Texto em português → glosa | LGPL-3.0 | versão 1.3.3, publicada no TestPyPI |
 | Modelo neural do vlibras-translator, LAViD/UFPB | Glosa no modo neural (opcional, desligado por padrão) | A confirmar com o LAViD (não localizada no repositório) | `translator-models`, tag `v1.3.4`, commit `2c6cfa59` |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper), SYSTRAN | Transcrição de voz | MIT | versão 1.2.1 |
-| [Whisper](https://github.com/openai/whisper), OpenAI, convertido em [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) | Modelo de transcrição | MIT | revisão `536b0662` |
+| [Whisper](https://github.com/openai/whisper), OpenAI, large-v3-turbo convertido em [faster-whisper-large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo) | Modelo de transcrição | MIT | revisão `0a363e91` |
 | [spaCy](https://spacy.io/) e [pt_core_news_md](https://huggingface.co/spacy/pt_core_news_md), Explosion | Análise das frases (tempo verbal) | MIT (spaCy) e CC BY-SA 4.0 (modelo) | spaCy 3.8.18 e pt_core_news_md 3.8.0 |
 | [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), Braille Institute | Fonte do app | OFL-1.1 | pacote `@fontsource-variable/atkinson-hyperlegible-next` 5.3.0 |
 | [segno](https://github.com/heuer/segno), Lars Heuer | Matriz do QR code do cadastro da verificação em duas etapas (gerada no servidor; o app desenha em SVG) | BSD-3-Clause | versão 1.6.6 |

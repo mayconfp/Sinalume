@@ -81,7 +81,8 @@ def git_blob_check(expected: str) -> Callable[[Path], bool]:
     """Hash de blob do git: sha1(b"blob <tamanho>\\0" + conteúdo), o mesmo que o GitHub publica."""
 
     def check(path: Path) -> bool:
-        digest = hashlib.sha1(f"blob {path.stat().st_size}\0".encode(), usedforsecurity=False)
+        # SHA-1 é o formato do hash de blob do git (o publicado pelo GitHub), não uma escolha nossa.
+        digest = hashlib.sha1(f"blob {path.stat().st_size}\0".encode(), usedforsecurity=False)  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
         return file_hash(path, digest) == expected
 
     return check

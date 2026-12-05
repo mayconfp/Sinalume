@@ -143,6 +143,9 @@ Motivo e testes: `docs/machine-learning.md`.
 - Nunca enviar segredos, IDs internos ou dados de outros usuários ao LLM.
 - Enviar dados ao provedor de LLM é transferência internacional de dados (LGPD, art. 33): a política
   de privacidade cita o provedor, e a retenção de dados dele é conferida antes de produção.
+- A transcrição por API (`TRANSCRIPTION_PROVIDER=groq`) também é transferência internacional: só é
+  ligada com a política de privacidade citando o provedor e a retenção dele conferida. Vai só o trecho
+  com fala, em WAV sem metadados, para um endereço fixo no código, sem seguir redirecionamento.
 - Tokens do LiveKit gerados só no servidor, com expiração curta e acesso a uma sala só.
 
 ## Machine learning
@@ -246,11 +249,14 @@ Cadeia de produção: Cloudflare → nginx → API.
 ## Pendências conhecidas
 Regras acima que ainda não são cumpridas. Cada uma tem o item do roteiro onde entra
 (`docs/escopo.md`, "Roteiro até o MVP"). Quando uma for feita, sai desta lista.
-- **semgrep no CI:** item 10 (deploy).
 - **trivy nas imagens Docker:** item 10 (deploy), junto com a imagem da API.
-- **Retenção agendada (`DATA_RETENTION_DAYS`):** item 8 (dataset).
+- **Retenção dos dados do dataset:** item 8 (dataset), na mesma agenda de `src/db/retention.py`. Sessões,
+  tokens de uso único e chamadas já são apagados por ela.
 - **Alertas de picos de 401/403 e de gasto com LLM:** item 10 (deploy).
 - **Documento de resposta a vazamento de chave** (`docs/resposta-vazamento.md`): item 10 (deploy). A
   regra está em "Processo e monitoramento", mas o documento ainda não existe.
+- **LiveKit Cloud no desenvolvimento** (`docs/architecture.md`): o vídeo da chamada passa por servidor
+  fora do Brasil (LGPD, art. 33), só com contas de teste. Item 10 (deploy): servidor LiveKit próprio
+  ou o LiveKit citado como operador na política de privacidade, com a transferência avaliada.
 - **As seções Infraestrutura, Produção e Deploy e borda valem a partir do item 10 (deploy).** Antes
   disso, o projeto roda só em desenvolvimento.

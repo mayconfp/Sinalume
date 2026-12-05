@@ -30,8 +30,8 @@ MODELS_DIR = BACKEND_DIR / "models"
 LOG_FILE = MODELS_DIR / "fetch_models.log"
 GB = 1_000_000_000
 
-WHISPER_REPO = "Systran/faster-whisper-small"
-WHISPER_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
+WHISPER_REPO = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+WHISPER_REVISION = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
 
 NEURAL_REPO = "https://gitlab.lavid.ufpb.br/vlibras-deeplearning/translator-models.git"
 NEURAL_TAG = "v1.3.4"
@@ -370,9 +370,9 @@ def nfd_report(names: list[str], out_file: Path) -> tuple[list[str], list[str]]:
 
 
 def run_whisper(seed_root: Path | None) -> Report:
-    dest = MODELS_DIR / "whisper-small"
+    dest = MODELS_DIR / "whisper-large-v3-turbo"
     expected = safe_load.read_manifest(registry.WHISPER_MANIFEST)
-    return sync_files("Whisper small", dest, expected, whisper_fetcher, _seed(seed_root, dest), int(0.6 * GB))
+    return sync_files("Whisper large-v3-turbo", dest, expected, whisper_fetcher, _seed(seed_root, dest), int(1.7 * GB))
 
 
 def run_tagger() -> Report:
@@ -512,7 +512,7 @@ def main(argv: list[str] | None = None) -> int:
         return not only or item in only
 
     if wanted("whisper"):
-        reports.append(_guard("Whisper small", lambda: run_whisper(seed_root)))
+        reports.append(_guard("Whisper large-v3-turbo", lambda: run_whisper(seed_root)))
     if wanted("tagger"):
         reports.append(_guard("vlibras-translator (tagger.pkl)", run_tagger))
     if (neural and not only) or "neural" in only:

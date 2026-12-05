@@ -20,6 +20,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from src.core.config import Settings, get_settings, validate_critical_secrets
 from src.core.kv import KeyValueStore, create_store
 from src.core.rate_limit import RateLimiter, RateLimitMiddleware
+from src.db.retention import start_retention, stop_retention
 from src.db.session import DatabaseSessionManager
 from src.errors.router import (
     internal_error_body,
@@ -30,6 +31,9 @@ from src.errors.router import (
 from src.ml.executor import InferenceExecutor
 from src.ml.registry import load_models
 from src.module.auth.security import ACCESS_COOKIE
+from src.module.rooms.livekit import create_livekit_gateway
+from src.module.speech.remote import create_remote_transcriber
+from src.module.translation.llm import create_llm_client
 from src.util.crypto import Crypto
 from src.util.email import EmailSender, MemoryEmailSender, SmtpEmailSender
 from src.util.jwt_utils import InvalidAccessToken, decode_access_token
@@ -271,10 +275,39 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await db.close()
         raise
     app.state.ml_executor = executor
+    # LLM da tradução (docs/ai-and-translation.md). Os testes injetam um cliente falso em app.state.llm.
+    created_llm = app.state.llm is None
+    if created_llm:
+        app.state.llm = create_llm_client(settings)
+    # LiveKit da videochamada (docs/architecture.md). Os testes injetam um falso em app.state.livekit.
+    created_livekit = app.state.livekit is None
+    if created_livekit:
+        app.state.livekit = create_livekit_gateway(
+            settings.LIVEKIT_URL, settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET.get_secret_value()
+        )
+    # Transcrição remota, só com TRANSCRIPTION_PROVIDER=groq. Os testes injetam um falso em app.state.transcriber.
+    created_transcriber = app.state.transcriber is None
+    if created_transcriber:
+        app.state.transcriber = create_remote_transcriber(settings)
+    retention = (
+        start_retention(db, app.state.kv, settings.DATA_RETENTION_DAYS, settings.RETENTION_INTERVAL_HOURS)
+        if settings.RETENTION_INTERVAL_HOURS > 0
+        else None
+    )
     logger.info("API pronta")
     try:
         yield
     finally:
+        await stop_retention(retention)
+        if app.state.transcriber is not None and created_transcriber:
+            await app.state.transcriber.aclose()
+        app.state.transcriber = None
+        if app.state.llm is not None and created_llm:
+            await app.state.llm.aclose()
+        app.state.llm = None
+        if app.state.livekit is not None and created_livekit:
+            await app.state.livekit.aclose()
+        app.state.livekit = None
         app.state.models = None
         app.state.ml_executor = None
         executor.shutdown()
@@ -325,7 +358,8 @@ def _register_docs(app: FastAPI) -> None:
     async def swagger_ui(request: Request) -> HTMLResponse:
         nonce = request.state.csp_nonce
         page = get_swagger_ui_html(openapi_url="/openapi.json", title="Tradutor Libras - API")
-        html = bytes(page.body).decode("utf-8").replace("<script", f'<script nonce="{nonce}"')
+        # O nonce é gerado no servidor (secrets.token_urlsafe), nunca vem do usuário; só o /docs do dev.
+        html = bytes(page.body).decode("utf-8").replace("<script", f'<script nonce="{nonce}"')  # nosemgrep: python.django.security.injection.raw-html-format.raw-html-format
         return HTMLResponse(html, headers={"Content-Security-Policy": docs_csp(nonce)})
 
 
@@ -359,6 +393,9 @@ def create_app(
     app.state.db = None
     app.state.crypto = None
     app.state.ml_executor = None
+    app.state.llm = None
+    app.state.livekit = None
+    app.state.transcriber = None
 
     register_exception_handlers(app)
 
@@ -371,7 +408,14 @@ def create_app(
 
     include_module_routers(app, module_package)
     if settings.FRONTEND_DIST_DIR is not None and settings.PLAYER_ORIGIN is not None:
-        mount_frontend(app, settings.FRONTEND_DIST_DIR, settings.PLAYER_ORIGIN, settings.MEDIAPIPE_MODEL_DIR)
+        livekit_origins = (
+            (settings.LIVEKIT_URL, settings.livekit_http_origin)
+            if settings.LIVEKIT_URL and settings.livekit_http_origin
+            else ()
+        )
+        mount_frontend(
+            app, settings.FRONTEND_DIST_DIR, settings.PLAYER_ORIGIN, settings.MEDIAPIPE_MODEL_DIR, livekit_origins
+        )
 
     # add_middleware põe cada um por fora do anterior. Ordem final, de fora para dentro:
     # Security -> BodyLimit -> CORS -> rate limit -> rotas.

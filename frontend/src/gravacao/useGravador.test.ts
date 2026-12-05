@@ -26,6 +26,16 @@ describe("gravador", () => {
     expect(MediaRecorderFalso.ultimo?.mimeType).toBe("audio/webm;codecs=opus");
   });
 
+  it("pede mono, com ganho automático, eco e ruído tratados, e grava a 128 kbit/s", async () => {
+    const { getUserMedia } = instalarMidia();
+    const { result } = renderHook(() => useGravador(vi.fn()));
+    await act(() => result.current.iniciar());
+    expect(getUserMedia).toHaveBeenCalledWith({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    expect(MediaRecorderFalso.ultimo?.audioBitsPerSecond).toBe(128_000);
+  });
+
   it("ao parar, entrega o áudio e solta o microfone", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     const { track } = instalarMidia();

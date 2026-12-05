@@ -13,11 +13,13 @@ export class MediaRecorderFalso {
   static isTypeSupported = vi.fn((tipo: string) => tipo === "audio/webm;codecs=opus");
   state: "inactive" | "recording" = "inactive";
   mimeType: string;
+  audioBitsPerSecond: number | undefined;
   ondataavailable: ((evento: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
 
-  constructor(_stream: unknown, opcoes?: { mimeType?: string }) {
+  constructor(_stream: unknown, opcoes?: { mimeType?: string; audioBitsPerSecond?: number }) {
     this.mimeType = opcoes?.mimeType ?? "";
+    this.audioBitsPerSecond = opcoes?.audioBitsPerSecond;
     MediaRecorderFalso.ultimo = this;
   }
 

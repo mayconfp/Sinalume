@@ -1,6 +1,7 @@
 /**
  * Câmera → worker (MediaPipe, recorte e normalização) → API → sinal reconhecido (docs/machine-learning.md).
  * - A câmera só é pedida dentro do clique (ligar() é chamado pelo botão), sem áudio, em 640 × 480.
+ *   Na chamada, `ligar(fonte)` usa uma cópia (clone) da câmera que a sala já publica, sem pedir de novo.
  * - As tracks param e o worker é encerrado ao desligar, ao desmontar (troca de rota), com a aba oculta,
  *   no pagehide e quando a track termina sozinha.
  * - Só um quadro por vez vai para o worker. Nenhum quadro é guardado; o vídeo só aparece no <video>.
@@ -202,19 +203,30 @@ export function useSinais() {
     [classificar, desligar],
   );
 
-  const ligar = useCallback(async () => {
+  const ligar = useCallback(async (fonte?: MediaStreamTrack) => {
     if (estado !== "desligada") return;
     setErro(null);
     setAviso(null);
     const dispositivos = navigator.mediaDevices as MediaDevices | undefined;
-    if (dispositivos === undefined || typeof Worker === "undefined" || typeof createImageBitmap === "undefined") {
+    if (
+      (dispositivos === undefined && fonte === undefined) ||
+      typeof Worker === "undefined" ||
+      typeof createImageBitmap === "undefined"
+    ) {
       setErro("sem_suporte");
       return;
     }
     setEstado("pedindo");
     let stream: MediaStream;
     try {
-      stream = await dispositivos.getUserMedia({ audio: false, video: { width: 640, height: 480, facingMode: "user" } });
+      if (fonte !== undefined) {
+        if (fonte.kind !== "video" || fonte.readyState !== "live") throw new DOMException("sem fonte", "NotFoundError");
+        stream = new MediaStream([fonte.clone()]);
+      } else if (dispositivos !== undefined) {
+        stream = await dispositivos.getUserMedia({ audio: false, video: { width: 640, height: 480, facingMode: "user" } });
+      } else {
+        throw new DOMException("sem suporte", "NotSupportedError");
+      }
     } catch (error) {
       const nome = error instanceof DOMException ? error.name : "";
       setErro(nome === "NotFoundError" || nome === "OverconstrainedError" ? "sem_camera" : "camera_bloqueada");

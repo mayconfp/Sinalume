@@ -21,7 +21,7 @@ from src.module.speech.transcribe import transcribe_audio
 from tests.audio_support import NOT_AUDIO, encoded_bytes, wav_bytes, wav_with_lying_header
 from tests.conftest import make_client, requires_db
 
-REAL_WHISPER = Path(__file__).resolve().parents[1] / "models" / "whisper-small"
+REAL_WHISPER = Path(__file__).resolve().parents[1] / "models" / "whisper-large-v3-turbo"
 MAX_BYTES = 600_000
 MAX_SECONDS = 5.0
 SECRET_PHRASE = "minha senha secreta é girassol"
@@ -126,6 +126,7 @@ async def test_transcreve_cada_formato(speech_client, whisper, fmt, content_type
     call = whisper.calls[-1]
     assert call["language"] == "pt" and call["vad_filter"] is True
     assert call["condition_on_previous_text"] is False
+    assert call["beam_size"] == 5
 
 
 @requires_db

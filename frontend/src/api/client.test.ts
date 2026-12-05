@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe("caminhos", () => {
-  it.each(["/auth/me", "/speech/gloss", "/gloss/translate", "/signs/classificar"])("aceita %s", (path) => {
+  it.each(["/auth/me", "/speech/gloss", "/gloss/translate", "/signs/classificar", "/translation/sentence", "/rooms/invites/accept", "/rooms"])("aceita %s", (path) => {
     expect(() => {
       assertInternalPath(path);
     }).not.toThrow();
@@ -32,6 +32,8 @@ describe("caminhos", () => {
     "/auth/me#x",
     "/auth/m e",
     "/auth//evil.com",
+    "/roomsx",
+    "/rooms?x=1",
   ])("recusa %s antes do fetch", async (path) => {
     const { fn } = fakeFetch({});
     await expect(request(path, Ok)).rejects.toThrow("Caminho de API não permitido");

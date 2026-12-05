@@ -541,7 +541,7 @@ async def test_rotas_de_auth_nunca_devolvem_campos_internos(auth_client, auth_ap
 
 # --- speech/ e gloss/ ------------------------------------------------------------------------------
 
-VOICE_ROUTES = ("/speech/transcribe", "/speech/gloss", "/gloss/translate")
+VOICE_ROUTES = ("/speech/transcribe", "/speech/gloss", "/gloss/translate", "/translation/sentence")
 
 
 @pytest.mark.parametrize("path", VOICE_ROUTES)
@@ -559,6 +559,38 @@ async def test_rotas_de_voz_recusam_origem_desconhecida_no_cors(client, path):
         path, headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}
     )
     assert "access-control-allow-origin" not in response.headers
+
+
+ROOMS_ROUTES = (
+    "/rooms",
+    "/rooms/invites/accept",
+    "/rooms/11111111-1111-4111-8111-111111111111/invites",
+    "/rooms/11111111-1111-4111-8111-111111111111/token",
+    "/rooms/11111111-1111-4111-8111-111111111111/end",
+)
+
+
+@pytest.mark.parametrize("path", ROOMS_ROUTES)
+async def test_rotas_da_chamada_exigem_sessao_com_headers(client, path):
+    response = await client.post(path, json={})
+    assert response.status_code == 401
+    assert_security_headers(response)
+    assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("path", (*ROOMS_ROUTES, "/livekit/webhook"))
+async def test_rotas_da_chamada_recusam_origem_desconhecida_no_cors(client, path):
+    response = await client.options(
+        path, headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}
+    )
+    assert "access-control-allow-origin" not in response.headers
+
+
+async def test_webhook_do_livekit_sem_livekit_configurado_da_503_com_headers(client):
+    # Sem LIVEKIT_URL a chamada fica desligada: nenhum evento é processado.
+    response = await client.post("/livekit/webhook", content=b"{}", headers={"Authorization": "x"})
+    assert response.status_code == 503
+    assert_security_headers(response)
 
 
 async def test_audio_acima_do_limite_proprio_413_com_headers(client):
@@ -587,3 +619,25 @@ def test_configuracao_de_voz_tem_limites():
         make_settings(SPEECH_RATE_LIMIT="muitos")
     with pytest.raises(ValueError):
         make_settings(GLOSS_DEFAULT_MODE="llm")
+
+
+def test_configuracao_do_llm_tem_limites():
+    # Timeout, tokens e tetos de gasto sempre limitados (docs/security.md, IA e LLM).
+    for overrides in (
+        {"LLM_TIMEOUT_SECONDS": 600},
+        {"LLM_MAX_TOKENS": 100_000},
+        {"LLM_USER_BUDGET_LIMIT": 10**9},
+        {"LLM_GLOBAL_DAILY_TOKENS": 10**12},
+        {"TRANSLATION_RATE_LIMIT": "sem limite"},
+    ):
+        with pytest.raises(ValueError):
+            make_settings(**overrides)
+
+
+def test_url_do_llm_fixa_no_codigo():
+    # Anti SSRF: a URL do provedor não vem de config nem do usuário.
+    from src.core.config import Settings
+    from src.module.translation import llm
+
+    assert llm.OPENAI_URL == "https://api.openai.com/v1/chat/completions"
+    assert not any("URL" in name for name in Settings.model_fields if name.startswith("LLM_"))

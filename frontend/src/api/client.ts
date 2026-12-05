@@ -1,6 +1,6 @@
 /**
  * Cliente da API (fetch próprio). Regras (docs/architecture.md, 3 e 8.6):
- * - só caminhos internos /auth, /speech, /gloss e /signs: cookies e X-CSRF-Token nunca vão para outra origem;
+ * - só caminhos internos /auth, /speech, /gloss, /signs, /translation e /rooms: cookies e X-CSRF-Token nunca vão para outra origem;
  * - credentials "same-origin", redirect "error", timeout e cancelamento;
  * - X-CSRF-Token em todo método que altera estado;
  * - refresh serializado: um só por aba e, entre abas, dentro de um Web Lock (o backend trata dois
@@ -11,7 +11,9 @@ import type { z } from "../lib/zod";
 
 export const CSRF_COOKIE = "__Host-sl_csrf";
 export const CSRF_HEADER = "X-CSRF-Token";
-const ALLOWED_PREFIXES = ["/auth/", "/speech/", "/gloss/", "/signs/"] as const;
+const ALLOWED_PREFIXES = ["/auth/", "/speech/", "/gloss/", "/signs/", "/translation/", "/rooms/"] as const;
+// Coleções sem a barra final (POST /rooms cria uma chamada).
+const EXACT_PATHS = new Set(["/rooms"]);
 const NO_REFRESH = new Set(["/auth/login", "/auth/login/mfa", "/auth/register", "/auth/refresh", "/auth/verify-email"]);
 export const DEFAULT_TIMEOUT_MS = 15_000;
 const REFRESH_LOCK = "sinalume-refresh";
@@ -44,7 +46,7 @@ export class ApiError extends Error {
 /** Só caminhos internos conhecidos. Qualquer URL absoluta ou estranha é recusada antes do fetch. */
 export function assertInternalPath(path: string): void {
   const ok =
-    ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix)) &&
+    (ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix)) || EXACT_PATHS.has(path)) &&
     !path.includes("//") &&
     !path.includes("..") &&
     !path.includes("\\") &&

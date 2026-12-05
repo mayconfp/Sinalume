@@ -97,7 +97,7 @@ def test_o_teste_detecta_um_arquivo_ignorado():
 
 @pytest.mark.parametrize(
     "path",
-    ["backend/models/whisper-small/model.bin", ".env", "data/x.csv", "datasets/x", "training/data/x", "spikes/x"],
+    ["backend/models/whisper-large-v3-turbo/model.bin", ".env", "data/x.csv", "datasets/x", "training/data/x", "spikes/x"],
 )
 def test_dados_e_modelos_continuam_fora_do_git(path):
     assert ignored([PROJECT_ROOT / path]) == [path]

@@ -4,7 +4,7 @@
  */
 import { ROTAS } from "../routes";
 
-const DESTINOS = new Set<string>([ROTAS.falar, ROTAS.termos, ROTAS.creditos]);
+const DESTINOS = new Set<string>([ROTAS.falar, ROTAS.termos, ROTAS.creditos, ROTAS.chamada, ROTAS.entrarNaChamada]);
 const PADRAO = ROTAS.falar;
 
 export function safeNext(value: string | null | undefined): string {

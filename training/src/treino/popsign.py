@@ -163,12 +163,24 @@ def amostra(membro: str, pacote: Pacote) -> Amostra:
     return Amostra("popsign", pacote.sinal, f"popsign-{estudo}-{pessoa}", detalhe)
 
 
-def extrair_videos(tar_path: Path, tmp: Path, pacote: Pacote) -> list[tuple[Path, Amostra, str]]:
+def extrair_videos(tar_path: Path, tmp: Path, pacote: Pacote) -> tuple[list[tuple[Path, Amostra, str]], bool]:
     """Os vídeos do `.tar` para `tmp/video_<n>.mp4` (nome gerado aqui), só arquivos regulares `.mp4`, com o
-    nome validado (anti path traversal) e o tamanho limitado. Nunca `extractall`."""
+    nome validado (anti path traversal) e o tamanho limitado. Nunca `extractall`.
+
+    Devolve também se o `.tar` termina no meio: há pacotes cortados no próprio servidor, como o
+    `game-val-aunt` (docs/machine-learning.md). Nesse caso ficam só os vídeos inteiros; o cortado é apagado."""
     out = []
+    truncado = False
     with tarfile.open(tar_path, "r:") as tf:
-        for m in tf:
+        membros = iter(tf)
+        while True:
+            try:
+                m = next(membros)
+            except StopIteration:
+                break
+            except tarfile.ReadError:
+                truncado = True  # o cabeçalho do próximo membro já fica depois do corte
+                break
             if m.isdir() and m.name == pacote.sinal:
                 continue
             if not m.isfile():
@@ -181,10 +193,19 @@ def extrair_videos(tar_path: Path, tmp: Path, pacote: Pacote) -> list[tuple[Path
             src = tf.extractfile(m)
             if src is None:
                 raise ValueError(f"{pacote.nome}: entrada ilegível: {m.name!r}")
-            with src, dest.open("wb") as fh:
-                shutil.copyfileobj(src, fh, 1 << 20)
+            try:
+                with src, dest.open("wb") as fh:
+                    shutil.copyfileobj(src, fh, 1 << 20)
+            except tarfile.ReadError:
+                dest.unlink(missing_ok=True)  # o vídeo cortado nunca vai para os landmarks
+                truncado = True
+                break
             out.append((dest, a, f"popsign_v1_0/{pacote.categoria}/{pacote.divisao}/{pacote.sinal}.tar/{m.name}"))
-    return out
+        # Corte no meio de um cabeçalho: o tarfile encerra sem erro. Todo .tar termina com dois blocos
+        # zerados (1024 bytes); se eles não estão depois do último membro, o arquivo foi cortado.
+        if not truncado and tar_path.stat().st_size - tf.offset < 2 * tarfile.BLOCKSIZE:
+            truncado = True
+    return out, truncado
 
 
 def registrar_hash(lista: Path, pacote: Pacote, digest: str) -> None:
@@ -209,6 +230,7 @@ class Preparado:
     tarefas: list[tuple[Path, Amostra, str]]
     download_s: float
     pasta: Path
+    truncado: bool = False
 
 
 def feito(base: Path, pacote: Pacote) -> Path:
@@ -232,9 +254,9 @@ def preparar(base: Path, pacote: Pacote) -> Preparado | None:
         t0 = time.monotonic()
         item = baixar.Item(pacote.url, tar_path, tamanho(pacote), conferir)
         baixar.fetch_partes(item, CONEXOES, log=lambda m: None)
-        tarefas = extrair_videos(tar_path, pasta / "videos", pacote)
+        tarefas, truncado = extrair_videos(tar_path, pasta / "videos", pacote)
         tar_path.unlink()  # o .tar sai do disco antes da extração dos landmarks
-        return Preparado(pacote, tarefas, time.monotonic() - t0, pasta)
+        return Preparado(pacote, tarefas, time.monotonic() - t0, pasta, truncado)
     except BaseException:
         shutil.rmtree(pasta, ignore_errors=True)
         raise
@@ -248,13 +270,15 @@ def extrair_preparado(base: Path, prep: Preparado, processos: int, log=print) ->
         t0 = time.monotonic()
         n = rodar(prep.tarefas, base, processos, log=lambda m: None)
         dt = time.monotonic() - t0
-        log(f"{prep.pacote.nome}: {len(prep.tarefas)} vídeos; download {prep.download_s:.0f} s, "
+        aviso = " (TRUNCADO NO SERVIDOR: só os vídeos inteiros)" if prep.truncado else ""
+        log(f"{prep.pacote.nome}: {len(prep.tarefas)} vídeos{aviso}; download {prep.download_s:.0f} s, "
             f"landmarks {dt:.0f} s ({len(prep.tarefas) / max(dt, 1) * 60:.0f} vídeos/min)")
     finally:
         shutil.rmtree(prep.pasta, ignore_errors=True)
     marca = feito(base, prep.pacote)
     marca.parent.mkdir(parents=True, exist_ok=True)
-    marca.write_text("feito\n", encoding="utf-8")
+    texto = f"truncado no servidor: {len(prep.tarefas)} vídeos inteiros\n" if prep.truncado else "feito\n"
+    marca.write_text(texto, encoding="utf-8")
     return n
 
 

@@ -17,7 +17,15 @@ from src.errors.router import (
 from src.ml.executor import InferenceBusy, InferenceExecutor, InferenceTimeout
 from src.ml.registry import ModelRegistry
 from src.module.gloss.service import BUSY_DETAIL, GlossService
-from src.module.speech.audio import AudioFormat, AudioTooLong, InvalidAudio, decode_limited, sniff_format
+from src.module.speech.audio import (
+    SAMPLE_RATE,
+    AudioFormat,
+    AudioTooLong,
+    InvalidAudio,
+    decode_limited,
+    sniff_format,
+)
+from src.module.speech.remote import RemoteTranscriber, RemoteTranscriptionError, encode_wav, speech_only
 from src.module.speech.schemas import SpeechGlossOut, TranscriptionOut
 from src.module.speech.transcribe import Transcription, transcribe_audio
 
@@ -32,6 +40,14 @@ def process_audio(
     return transcribe_audio(models.whisper, audio, max_chars)
 
 
+def prepare_remote(data: bytes, audio_format: AudioFormat, max_seconds: float) -> tuple[bytes | None, float]:
+    """Roda no executor: decodifica, guarda só a fala e codifica em WAV. None se não houver fala."""
+    audio = decode_limited(data, audio_format, max_seconds)
+    duration = round(audio.size / SAMPLE_RATE, 2)
+    speech = speech_only(audio)
+    return (encode_wav(speech) if speech.size else None), duration
+
+
 @dataclass
 class SpeechService:
     settings: Settings
@@ -40,6 +56,8 @@ class SpeechService:
     limiter: RateLimiter
     gloss: GlossService
     ip: str
+    # Só com TRANSCRIPTION_PROVIDER=groq; no modo local, o Whisper do registry.
+    remote: RemoteTranscriber | None = None
 
     async def _transcribe(self, data: bytes, user_id: uuid.UUID) -> Transcription:
         # Um contador só para as duas rotas de áudio (o Whisper é o custo).
@@ -56,15 +74,18 @@ class SpeechService:
 
         started = time.perf_counter()
         try:
-            result = await self.executor.run(
-                process_audio,
-                self.models,
-                data,
-                audio_format,
-                self.settings.SPEECH_MAX_SECONDS,
-                self.settings.SPEECH_MAX_TEXT_CHARS,
-                timeout=self.settings.SPEECH_TIMEOUT_SECONDS,
-            )
+            if self.settings.TRANSCRIPTION_PROVIDER == "groq":
+                result = await self._transcribe_remote(data, audio_format)
+            else:
+                result = await self.executor.run(
+                    process_audio,
+                    self.models,
+                    data,
+                    audio_format,
+                    self.settings.SPEECH_MAX_SECONDS,
+                    self.settings.SPEECH_MAX_TEXT_CHARS,
+                    timeout=self.settings.SPEECH_TIMEOUT_SECONDS,
+                )
         except InvalidAudio:
             raise validation_error("Áudio inválido") from None
         except AudioTooLong:
@@ -80,6 +101,23 @@ class SpeechService:
             (time.perf_counter() - started) * 1000,
         )
         return result
+
+    async def _transcribe_remote(self, data: bytes, audio_format: AudioFormat) -> Transcription:
+        if self.remote is None:
+            raise service_unavailable_error()
+        # A decodificação e o VAD usam o executor; a espera pela rede, não (não prende um slot).
+        wav, duration = await self.executor.run(
+            prepare_remote, data, audio_format, self.settings.SPEECH_MAX_SECONDS,
+            timeout=self.settings.SPEECH_TIMEOUT_SECONDS,
+        )
+        if wav is None:
+            # Sem fala: não gasta chamada nem arrisca frase inventada.
+            return Transcription(text="", duration_seconds=duration, segments=())
+        try:
+            return await self.remote.transcribe(wav, duration, self.settings.SPEECH_MAX_TEXT_CHARS)
+        except RemoteTranscriptionError as exc:
+            logger.warning("Transcrição remota falhou (%s)", exc.kind)
+            raise service_unavailable_error() from None
 
     async def transcribe(self, data: bytes, user_id: uuid.UUID) -> TranscriptionOut:
         result = await self._transcribe(data, user_id)

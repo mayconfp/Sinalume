@@ -1,0 +1,155 @@
+/* Tela Chamada (docs/architecture.md): o palco é a outra pessoa; o próprio vídeo fica pequeno no canto. */
+.chamada {
+  display: grid;
+  gap: var(--e-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.inicio,
+.convite,
+.sala {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--e-3);
+  min-width: 0;
+  padding: var(--e-5);
+  background: var(--branco);
+  border: 1px solid var(--linha-suave);
+  border-radius: var(--raio-palco);
+}
+
+.sala {
+  align-items: stretch;
+}
+
+.subtitulo {
+  margin: 0;
+  font-size: var(--t-1);
+  font-weight: var(--peso-marca);
+}
+
+.texto {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--grafite);
+}
+
+.rotulo {
+  font-weight: var(--peso-rotulo);
+}
+
+/* O link aparece inteiro para conferir, mas não é editável. */
+.link {
+  width: 100%;
+  min-height: var(--alvo-minimo);
+  padding: var(--e-2) var(--e-3);
+  border: 2px solid var(--linha);
+  border-radius: var(--raio-campo);
+  background: var(--nevoa);
+  color: var(--anil);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* O palco: o único elemento com sombra, como em Sinalizar. */
+.palco {
+  position: relative;
+  margin: 0;
+  border-radius: calc(var(--raio-palco) - 0.25rem);
+  background: var(--anil);
+  box-shadow: var(--sombra-palco);
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  max-height: 60vh;
+  width: 100%;
+}
+
+.remoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--anil);
+}
+
+.palco[data-ligada="nao"] .remoto {
+  visibility: hidden;
+}
+
+.aguardando {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--e-5);
+  text-align: center;
+  color: var(--branco);
+  font-size: var(--t-1);
+}
+
+/* O próprio vídeo: espelhado, para a pessoa se orientar, com a borda de luz do Sinalume. */
+.local {
+  position: absolute;
+  right: var(--e-3);
+  bottom: var(--e-3);
+  width: 28%;
+  min-width: 6rem;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  transform: scaleX(-1);
+  border: 2px solid var(--lume);
+  border-radius: var(--raio-botao);
+  background: var(--anil);
+}
+
+.oculto {
+  display: none;
+}
+
+/* Indicador de transmissão: ponto (forma) e texto, nunca só cor. */
+.indicador {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  margin: 0;
+  font-weight: var(--peso-rotulo);
+}
+
+.ponto {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 2px solid var(--grafite);
+}
+
+.ponto[data-ligado="sim"] {
+  background: var(--sinal);
+  border-color: var(--sinal);
+}
+
+.controles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  align-items: flex-start;
+}
+
+@media (min-width: 60rem) {
+  .chamada {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .sala {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+  }
+}

@@ -35,7 +35,7 @@ export async function criarConta(request) {
 export async function entrar(page, conta, caminho = "/entrar") {
   await page.goto(caminho);
   await page.getByLabel("E-mail").fill(conta.email);
-  await page.getByLabel("Senha").fill(conta.senha);
+  await page.getByLabel("Senha", { exact: true }).fill(conta.senha);
   await page.getByRole("button", { name: "Entrar" }).click();
 }
 

@@ -4,6 +4,8 @@
   (`db.session()` só para as funções SECURITY DEFINER; `db.user_session(id)` para tabelas com RLS).
 - CurrentUserDep: cookie de access → JWT (HS256 fixo, iss/aud/exp) → denylist do sid. Sem banco.
 - LoggedUserDep: CurrentUserDep + a conta carregada com RLS (ativa e não excluída).
+- LlmClientDep / TranslationServiceDep: o cliente do LLM criado no lifespan (None se desligado).
+- LiveKitDep / RoomsServiceDep: o acesso ao LiveKit criado no lifespan (None sem LIVEKIT_URL).
 - CsrfDep: double submit ligado ao sid. OriginDep: CSRF de login (Origin/Referer no CORS).
 - require_role(...): 403 se o papel não bater.
 """
@@ -34,8 +36,13 @@ from src.module.auth.security import (
 )
 from src.module.auth.service import AuthContext, AuthService, RequestInfo
 from src.module.gloss.service import GlossService
+from src.module.rooms.livekit import LiveKitGateway
+from src.module.rooms.service import RoomsService
 from src.module.signs.service import SignsService
+from src.module.speech.remote import RemoteTranscriber
 from src.module.speech.service import SpeechService
+from src.module.translation.llm import LlmClient
+from src.module.translation.service import TranslationService
 from src.util.crypto import Crypto
 from src.util.email import EmailSender
 from src.util.jwt_utils import InvalidAccessToken, decode_access_token
@@ -121,6 +128,14 @@ def get_gloss_service(
 GlossServiceDep = Annotated[GlossService, Depends(get_gloss_service)]
 
 
+def get_remote_transcriber(request: Request) -> RemoteTranscriber | None:
+    """None no modo local (o padrão): a transcrição usa o Whisper carregado no registry."""
+    return getattr(request.app.state, "transcriber", None)
+
+
+RemoteTranscriberDep = Annotated[RemoteTranscriber | None, Depends(get_remote_transcriber)]
+
+
 def get_speech_service(
     request: Request,
     settings: SettingsDep,
@@ -128,9 +143,16 @@ def get_speech_service(
     executor: MLExecutorDep,
     limiter: RateLimiterDep,
     gloss: GlossServiceDep,
+    remote: RemoteTranscriberDep,
 ) -> SpeechService:
     return SpeechService(
-        settings=settings, models=models, executor=executor, limiter=limiter, gloss=gloss, ip=client_ip(request)
+        settings=settings,
+        models=models,
+        executor=executor,
+        limiter=limiter,
+        gloss=gloss,
+        ip=client_ip(request),
+        remote=remote,
     )
 
 
@@ -144,6 +166,47 @@ def get_signs_service(
 
 
 SignsServiceDep = Annotated[SignsService, Depends(get_signs_service)]
+
+
+def get_llm_client(request: Request) -> LlmClient | None:
+    """None quando o LLM está desligado (sem LLM_PROVIDER): o service responde 503."""
+    return getattr(request.app.state, "llm", None)
+
+
+LlmClientDep = Annotated[LlmClient | None, Depends(get_llm_client)]
+
+
+def get_translation_service(
+    request: Request, settings: SettingsDep, llm: LlmClientDep, kv: KeyValueDep, limiter: RateLimiterDep
+) -> TranslationService:
+    return TranslationService(settings=settings, llm=llm, kv=kv, limiter=limiter, ip=client_ip(request))
+
+
+TranslationServiceDep = Annotated[TranslationService, Depends(get_translation_service)]
+
+
+def get_livekit(request: Request) -> LiveKitGateway | None:
+    """None quando a chamada está desligada (sem LIVEKIT_URL): o service responde 503."""
+    return getattr(request.app.state, "livekit", None)
+
+
+LiveKitDep = Annotated[LiveKitGateway | None, Depends(get_livekit)]
+
+
+def get_rooms_service(
+    request: Request,
+    settings: SettingsDep,
+    db: DatabaseDep,
+    crypto: CryptoDep,
+    livekit: LiveKitDep,
+    limiter: RateLimiterDep,
+) -> RoomsService:
+    return RoomsService(
+        settings=settings, db=db, crypto=crypto, livekit=livekit, limiter=limiter, ip=client_ip(request)
+    )
+
+
+RoomsServiceDep = Annotated[RoomsService, Depends(get_rooms_service)]
 
 
 async def get_current_user(request: Request, settings: SettingsDep, kv: KeyValueDep) -> AuthContext:

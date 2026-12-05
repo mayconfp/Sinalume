@@ -2,10 +2,14 @@
  * Tela Sinalizar: a câmera reconhece sinais de Libras e mostra cada sinal como texto (docs/machine-learning.md).
  * A imagem fica no aparelho; só um tensor de números derivados das mãos, do corpo e da expressão facial
  * vai para o servidor, que não guarda nada. Os sinais ficam só no estado desta tela.
+ * "Montar frase" manda só os sinais (glosa) para o servidor, que monta a frase em português com o LLM
+ * (docs/ai-and-translation.md). Se falhar, a tela mostra a glosa, nunca uma frase inventada.
  */
 import { useState } from "react";
 
+import { ApiError } from "../api/client";
 import { mensagemDeErro } from "../api/mensagens";
+import { montarFrase, tokensParaFrase } from "../api/traducao";
 import { useSinais, type ErroCamera } from "../signs/useSinais";
 import { Botao } from "../ui/Botao";
 import { Icone } from "../ui/icons";
@@ -21,9 +25,32 @@ const ERROS: Record<ErroCamera, string> = {
   classificar: mensagemDeErro(null),
 };
 
+type ResultadoFrase = { tipo: "frase"; texto: string } | { tipo: "glosa"; texto: string; aviso: string };
+
 export function Sinalizar() {
   const [mostrarPontos, setMostrarPontos] = useState(true);
+  const [frase, setFrase] = useState<ResultadoFrase | null>(null);
+  const [montando, setMontando] = useState(false);
   const { video, tela, estado: camera, erro, deteccao, aviso, sinais, ultimo, painel, ligar, desligar, limpar } = useSinais();
+  const tokens = tokensParaFrase(sinais);
+
+  async function montar() {
+    if (montando || tokens.length === 0) return;
+    setMontando(true);
+    try {
+      const resposta = await montarFrase(tokens);
+      setFrase({ tipo: "frase", texto: resposta.frase });
+    } catch (error) {
+      const limite = error instanceof ApiError && error.code === "muitas_tentativas";
+      setFrase({
+        tipo: "glosa",
+        texto: tokens.join(" "),
+        aviso: limite ? "Limite de frases atingido por agora. Os sinais foram:" : "Não deu para montar a frase. Os sinais foram:",
+      });
+    } finally {
+      setMontando(false);
+    }
+  }
   const ligada = camera === "ligada";
   const ativa = camera !== "desligada";
 
@@ -94,8 +121,29 @@ export function Sinalizar() {
           )}
           {ultimo !== null && ultimo.sinal === null && <p className={styles.vazio}>O último gesto não foi reconhecido.</p>}
 
+          {/* Sempre texto, nunca HTML (saída do LLM). */}
+          <div className={styles.frase} aria-live="polite">
+            {frase !== null && (
+              <>
+                <h3 className={styles.rotuloFrase}>{frase.tipo === "frase" ? "Frase" : frase.aviso}</h3>
+                <p className={styles.textoFrase} data-tipo={frase.tipo}>
+                  {frase.texto}
+                </p>
+              </>
+            )}
+          </div>
+
           <div className={styles.opcoes}>
-            <Botao secundario onClick={limpar}>
+            <Botao icone="sinalizando" onClick={() => void montar()} disabled={tokens.length === 0} aria-busy={montando}>
+              {montando ? "Montando a frase" : "Montar frase"}
+            </Botao>
+            <Botao
+              secundario
+              onClick={() => {
+                limpar();
+                setFrase(null);
+              }}
+            >
               Limpar
             </Botao>
             <label className={styles.opcao}>

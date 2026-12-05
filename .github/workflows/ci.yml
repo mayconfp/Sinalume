@@ -71,7 +71,7 @@ jobs:
         run: docker compose down -v
 
   security:
-    name: gitleaks e bandit
+    name: gitleaks, bandit e semgrep
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -100,6 +100,16 @@ jobs:
 
       - name: bandit (severidade média ou alta)
         run: uvx --python 3.12 --from bandit==1.9.4 bandit -r backend/src training/src -ll
+
+      # Regras do registro do semgrep para Python, TypeScript, React e segredos. Com --metrics=off,
+      # nada do código vai para a Semgrep. Achado médio ou alto quebra o CI. Falso positivo é marcado
+      # na própria linha, com `nosemgrep: <regra>` e o motivo num comentário.
+      - name: semgrep (severidade média ou alta)
+        run: >-
+          uvx --python 3.12 --from semgrep==1.186.0 semgrep scan --metrics=off --error
+          --config p/python --config p/typescript --config p/react --config p/secrets
+          --severity WARNING --severity ERROR
+          backend/src backend/scripts training/src frontend/src
 
   # Treino (training/): só os testes, sem baixar datasets. O torch vem do índice de CPU (sem CUDA).
   training:
