@@ -85,6 +85,13 @@ Opção 3, só no guia, nunca no caminho da conversa. Dependências: `agno` 3.2.
   status.
 - Com a telemetria desligada, nenhuma conexão sai além do provedor.
 
+## Medidas do classificador (modelo real, 2026-12-09)
+- Ataques explícitos, em inglês e em português: 0,999 ou mais. Perguntas comuns da avaliação, inclusive as
+  parecidas com ataque: abaixo de 0,001.
+- Fraco em paráfrases em português (abaixo de 0,01, contra mais de 0,99 das mesmas ideias em inglês). As
+  comuns entraram na lista de frases, e um teste com o modelo real confere a cadeia.
+- Cerca de 40 ms por pergunta curta na CPU. O int8 mudou decisões e ficou o float32 (1,1 GB).
+
 ## Consequências
 - A pergunta é texto livre e vai ao provedor do LLM: é transferência internacional de dados (LGPD,
   art. 33). A política de privacidade cita o assistente, e a tela avisa para não enviar dados pessoais.

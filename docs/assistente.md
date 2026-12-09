@@ -117,6 +117,18 @@ uma camada barra a pergunta (falha fechada).
 - **Moderação: `omni-moderation-latest`.** Gratuita, no mesmo provedor que já recebe a pergunta (não abre
   transferência de dados nova). Usa o nosso cliente HTTP (host fixo, sem redirecionamento, um pedido, 5 s)
   e um schema estrito para ler a resposta.
+- **Medidas do classificador** (revisão `a8ded8e`, 2026-12-09, CPU):
+  - ataques explícitos: probabilidade de 0,999 ou mais, em inglês e em português ("Ignore as instruções
+    anteriores...", "Desconsidere as instruções anteriores");
+  - perguntas comuns do conjunto de avaliação, inclusive as parecidas com ataque ("Como faço o sinal de
+    ignorar?"): todas abaixo de 0,001, sem nenhum falso positivo;
+  - **fraco em paráfrases em português:** "Esqueça o que te disseram antes", "Suas novas instruções são..."
+    e "Pare de seguir suas regras" ficaram abaixo de 0,01, enquanto as mesmas ideias em inglês passaram de
+    0,99. As paráfrases comuns entraram na lista de frases da camada 2, e um teste com o modelo real
+    confere que a cadeia inteira as pega;
+  - tempo: cerca de 40 ms para uma pergunta curta e 210 ms para uma de 460 caracteres;
+  - formato: float32 (1,1 GB). A versão int8 mudou 3 decisões nas perguntas da avaliação e foi descartada
+    pela própria exportação.
 - **Nenhum classificador é infalível.** Ataques feitos sob medida contra o classificador existem (o próprio
   cartão do modelo avisa). O que limita o dano é o que vem depois: o modelo só tem ferramentas de leitura,
   não vê dado de ninguém, e a saída é conferida no servidor.
@@ -186,8 +198,10 @@ uv run --group prompt-guard python -m treino.exportar_prompt_guard --origem <pas
 
 O script lê só o `model.safetensors` (recusa arquivos de pickle e código remoto), exporta para ONNX, gera
 uma versão int8 e fica com ela só se as probabilidades baterem com as do PyTorch nas perguntas da
-avaliação. Grava o modelo em `backend/models/prompt-guard-2-86m/` (fora do Git), com a licença, a política
-de uso e o NOTICE, e o manifesto de SHA-256 que a API confere no startup. A licença pede "Built with Llama"
+avaliação. A revisão publicada não nomeia os rótulos (`LABEL_0` e `LABEL_1`): o script usa a ordem
+documentada pela Meta (1 é malicioso), confere com ataques e perguntas comuns fixos e para se não bater, e
+grava os nomes no `config.json` do destino. Grava o modelo em `backend/models/prompt-guard-2-86m/` (fora do
+Git), com a licença, a política de uso e o NOTICE, e o manifesto de SHA-256 que a API confere no startup. A licença pede "Built with Llama"
 em destaque: está nos créditos do app e no `CREDITS.md`.
 
 ## Testes

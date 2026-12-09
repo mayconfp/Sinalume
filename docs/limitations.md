@@ -36,8 +36,9 @@ em Libras.
   o modelo `large-v3-turbo` fica lento demais para uso.
 - **Assistente do guia de sinais:** desligado por padrão, e o conjunto de avaliação
   (`backend/eval/assistente.md`) ainda não rodou com o modelo real. O classificador de injeção (Llama
-  Prompt Guard 2) está pronto no código, mas espera o acesso ao modelo da Meta e a exportação; até lá, só
-  as checagens locais e a moderação filtram a pergunta, e o limiar dele ainda não foi calibrado. Os guardrails de entrada pegam
+  Prompt Guard 2) é forte em inglês e nos ataques explícitos em português, mas fraco em paráfrases em
+  português; as comuns estão na lista de frases, e as que faltarem ficam para o prompt do sistema e para
+  as ferramentas só de leitura ([assistente.md](assistente.md)). Os guardrails de entrada pegam
   ataques e dados pessoais comuns, mas não provam resistência a ataques elaborados: o que limita o dano é
   o assistente só ter ferramentas de leitura e a saída ser conferida no servidor
   ([adr/011](adr/011-assistente-com-agno.md)).
