@@ -1,5 +1,5 @@
 /**
- * Videochamada com convite (docs/architecture.md; visual em docs/architecture.md). Quem cria a
+ * Videochamada com convite (docs/architecture.md). Quem cria a
  * chamada gera um link (com QR) e manda por fora; a outra pessoa abre, entra na conta e cai aqui.
  * - Camarim: a pessoa escolhe com o que entra e pode ver a própria câmera antes (só pelo toque).
  * - Sala: o palco escuro com o vídeo da outra pessoa inteiro, as legendas e a barra de controles.

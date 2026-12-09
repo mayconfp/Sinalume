@@ -1,4 +1,4 @@
-"""O docs/security.md e o código continuam batendo (ver docs/architecture.md).
+"""O docs/security.md e o código continuam batendo.
 
 Os valores vêm do código de verdade (funções de CSP e respostas de teste da API, do build e do player)
 e precisam aparecer no documento. A seção "Pendências conhecidas" também é conferida contra o CI e o código.
@@ -51,7 +51,7 @@ def check_player_exception(text: str) -> None:
 def check_worker_exception(text: str) -> None:
     assert WORKER_EXCEPTION in text, "a exceção do wasm-unsafe-eval do worker sumiu do security.md"
     assert f"`{worker_csp()}`" in " ".join(text.split()), "o CSP do worker no security.md não bate com o código"
-    assert "docs/machine-learning.md" in text
+    assert "`docs/architecture.md`, seção \"Worker dos sinais\"" in text
 
 
 def check_pending(name: str, listed: bool, implemented: bool) -> None:
@@ -158,7 +158,7 @@ def _has_deploy() -> bool:
         ("trivy", lambda: "trivy" in CI_WORKFLOW.read_text(encoding="utf-8")),
         ("DATA_RETENTION_DAYS", lambda: _uses_in_backend("DATA_RETENTION_DAYS")),
         ("docs/resposta-vazamento.md", lambda: (ROOT / "docs" / "resposta-vazamento.md").exists()),
-        ("valem a partir do item 10", _has_deploy),
+        ("valem a partir do deploy", _has_deploy),
         (
             "Fontes e licenças no `modelo.json`",
             lambda: '"licencas"' in (ROOT / "training" / "src" / "treino" / "treinar.py").read_text(encoding="utf-8"),

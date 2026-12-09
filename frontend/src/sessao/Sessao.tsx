@@ -61,7 +61,7 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
     };
   }, [precisaCarregar]);
 
-  // Sem sessão, os pesos do classificador saem da memória da página (seção 14.1 de docs/machine-learning.md).
+  // Sem sessão, os pesos do classificador saem da memória da página (docs/balanceamento.md).
   useEffect(() => {
     if (estado === "anonimo") esquecerPesos();
   }, [estado]);

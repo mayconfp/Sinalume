@@ -6,8 +6,6 @@ Imagine uma conversa por vídeo entre duas pessoas. Uma fala português. A outra
 em Libras. A ideia do Sinalume é que cada uma fale na própria língua: a voz de uma vira Libras na tela
 da outra, e os sinais, de volta, viram texto.
 
-<!-- demo.gif: avatar sinalizando uma frase falada -->
-
 ## Por que isso importa
 
 Libras não é português em gestos. É uma língua completa, com gramática própria, e para muitas pessoas
@@ -73,7 +71,7 @@ servidor ficou menor que a diferença entre a GPU e a CPU do próprio aparelho. 
 4. Mais sinais: coleta própria, com consentimento e revisão antes do treino.
 5. Publicar (servidor próprio no Brasil, com a política de privacidade revisada).
 
-O roteiro completo, com as dependências entre as etapas, está em [docs/escopo.md](docs/escopo.md).
+Limitações e o que falta antes de produção: [docs/limitations.md](docs/limitations.md).
 
 ## Desafios
 
@@ -108,6 +106,8 @@ e crescer com a comunidade surda.
 **A frase nunca é inventada.** Se a IA que monta a frase falhar, a tela mostra a glosa, isto é, os sinais reconhecidos,
 nunca uma frase inventada.
 
+As medidas do modelo e o que foi testado sem sucesso estão em [docs/machine-learning.md](docs/machine-learning.md).
+
 ## Como funciona
 
 ```mermaid
@@ -121,7 +121,7 @@ flowchart LR
     G --> H["Texto e voz para a pessoa ouvinte"]
 ```
 
-## Por dentro
+## Arquitetura
 
 ### Diagrama técnico
 
@@ -169,22 +169,29 @@ flowchart LR
 - **Landmarks** são as coordenadas das mãos e do corpo que o MediaPipe extrai da imagem. O classificador
   só vê esses números, mais as 52 expressões e os 3 ângulos da cabeça; nunca a imagem.
 
-### Decisões principais
+### Tecnologias
 
-- **Python 3.12.** O vlibras-translator, que gera a glosa, declara suporte só à 3.12, e a 3.12 recebe
-  correções de segurança até outubro de 2028. Ver [docs/adr/005-python-3-12.md](docs/adr/005-python-3-12.md).
-- **Glosa por regras como padrão, modo neural opcional.** No teste com 10 frases, o modo neural mudou o
-  sentido de duas e foi cerca de 27 vezes mais lento. Ver
-  [docs/adr/006-glosa-por-regras.md](docs/adr/006-glosa-por-regras.md).
-- **Avatar e sinais servidos por nós.** O player do VLibras e os sinais oficiais vêm do nosso servidor,
-  numa origem separada. Ver [docs/adr/004-avatar-vlibras-em-origem-isolada.md](docs/adr/004-avatar-vlibras-em-origem-isolada.md).
-- **Áudio só em memória.** Ver [docs/ai-and-translation.md](docs/ai-and-translation.md).
-- **Segurança em camadas.** Banco com RLS, cookies seguros, CSP e rate limit. O front nunca é barreira
-  de segurança: toda regra vale e é testada no backend. Ver [docs/architecture.md](docs/architecture.md),
-  [docs/architecture.md](docs/architecture.md) e [docs/security.md](docs/security.md).
-- **Machine learning no tempo real; LLM na linguagem.** Reconhecer sinais precisa ser rápido e fica com
-  um modelo pequeno treinado. O LLM só monta a frase, com entrada e saída fixas. Ver
-  [docs/escopo.md](docs/escopo.md) e [docs/ai-and-translation.md](docs/ai-and-translation.md).
+| Camada | Tecnologias |
+| --- | --- |
+| API | Python 3.12, FastAPI, SQLAlchemy, Alembic, PostgreSQL (RLS), Redis, uv |
+| Front | React 19, Vite, TypeScript estrito, React Router, CSS Modules, Zod |
+| Voz e linguagem | faster-whisper (large-v3-turbo), vlibras-translator, LLM por API (OpenAI), Piper |
+| Sinais | MediaPipe Tasks (navegador e servidor), GRU em PyTorch (treino), numpy e TypeScript (inferência) |
+| Avatar | VLibras Player (Unity WebGL) e os sinais oficiais, servidos por nós |
+| Videochamada | LiveKit |
+| Qualidade | pytest, Vitest, Playwright, axe, ruff, ESLint, gitleaks, bandit, semgrep, pip-audit, npm audit |
+
+### Documentação
+
+| Documento | Conteúdo |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | Componentes, módulos do backend, banco e RLS, autenticação, videochamada, front, player e testes |
+| [docs/balanceamento.md](docs/balanceamento.md) | Onde roda cada etapa do reconhecimento, como decide e o que vai ao servidor |
+| [docs/machine-learning.md](docs/machine-learning.md) | Dados, extração, normalização, modelos, medidas e o que não funcionou |
+| [docs/ai-and-translation.md](docs/ai-and-translation.md) | Fala → texto, texto → glosa, glosa → frase com LLM, voz e avaliação |
+| [docs/security.md](docs/security.md) | Todas as regras de segurança e as pendências conhecidas |
+| [docs/limitations.md](docs/limitations.md) | Limitações, o que falta antes de produção e próximos passos |
+| [docs/adr/](docs/adr/) | As decisões de arquitetura, com contexto, opções e medidas |
 
 ### Segurança e privacidade
 
@@ -208,13 +215,16 @@ teste confere que o documento e o código continuam batendo.
 
 ### Estrutura
 
-- `backend/`: API (FastAPI), servidor do player do avatar, scripts e testes do backend.
-- `frontend/`: o app web (React), com os testes de ponta a ponta.
-- `docs/`: escopo e roteiro do projeto e regras de segurança.
-- `docker/`: script de inicialização do PostgreSQL usado pelo `docker-compose.yml`.
-- `.github/`: CI.
-
-A árvore detalhada está no [CLAUDE.md](CLAUDE.md).
+```
+backend/     API (FastAPI), servidor do player do avatar, migrações, scripts e testes
+  src/module/  auth, speech, gloss, signs, translation, tts e rooms
+  eval/        conjunto de avaliação da tradução glosa → frase
+frontend/    app web (React), com os testes unitários ao lado do código e os de ponta a ponta em e2e/
+training/    extração, normalização, treino e exportação do classificador de sinais (fora da API)
+docs/        arquitetura, segurança, modelos, limitações e decisões (adr/)
+docker/      inicialização do PostgreSQL usada pelo docker-compose.yml
+.github/     CI
+```
 
 ### Como rodar localmente
 
@@ -267,7 +277,7 @@ uv run python -m scripts.fetch_models --only player   # só o build do player (1
 
 O script confere o SHA-256 de cada arquivo contra os manifestos versionados em `src/ml/checksums/` e não
 executa nada do que baixa. O modelo de sinais não é baixado: ele sai do `training/` (ver
-[docs/machine-learning.md](docs/machine-learning.md), seção 1.1). Sem ele, as rotas de sinais respondem 503 e o resto funciona.
+[training/README.md](training/README.md)). Sem ele, as rotas de sinais respondem 503 e o resto funciona.
 
 #### 4. Migrações e conta de administrador
 
@@ -335,7 +345,7 @@ E2E_SERVIDOR=1 npm run test:e2e:servidor               # aparelho lento: extraç
   teste pelo fluxo real (o link de confirmação vem do Mailpit). A rota de voz é simulada nos testes de
   segurança; o teste de voz usa o WAV de `E2E_AUDIO_WAV` (nunca versionado) e os modelos.
 - O CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) roda, em todo push e pull request e sem
-  nenhum segredo real: os testes do backend nos dois modos, gitleaks, bandit e pip-audit; no front,
+  nenhum segredo real: os testes do backend nos dois modos e os do treino, gitleaks, bandit, semgrep e pip-audit; no front,
   lockfile conferido, `npm audit` (produção sem exceções; desenvolvimento com allowlist que vence),
   assinaturas dos pacotes, lint, tipos, Vitest, build sem source maps e gitleaks no build; e o Playwright
   de segurança e acessibilidade no build.
@@ -365,7 +375,7 @@ referências acadêmicas, está em [CREDITS.md](CREDITS.md).
 
 ### Licença do Sinalume
 
-**Todos os direitos reservados.** O código está público para leitura e como portfólio, mas não tem
+**Todos os direitos reservados** (ver [LICENSE](LICENSE)). O código está público para leitura e como portfólio, mas não tem
 licença de uso: sem uma licença, ninguém está autorizado a usar, copiar, modificar ou redistribuir o
 Sinalume, no todo ou em parte. Uma licença aberta pode vir depois; ela depende da análise das licenças do
 VLibras:

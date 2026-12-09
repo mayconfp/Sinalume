@@ -1,5 +1,5 @@
 """Rotas do signs/: o tensor normalizado de um sinal no corpo bruto (docs/machine-learning.md), os pesos
-para classificar no aparelho (seção 13) e o WebSocket da extração no servidor (docs/balanceamento.md).
+para classificar no aparelho e o WebSocket da extração no servidor (docs/balanceamento.md).
 
 O corpo só é lido depois da autenticação e do CSRF. O limite de bytes é do BodyLimitMiddleware
 (SIGNS_ROUTES, com o tamanho exato do tensor).

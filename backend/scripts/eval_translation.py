@@ -1,4 +1,4 @@
-"""Avaliação do translation/ com o LLM real (docs/ai-and-translation.md).
+"""Avaliação do translation/ com o LLM real (docs/ai-and-translation.md, "Avaliação").
 
 Uso (de backend/):  uv run --offline python -m scripts.eval_translation
 

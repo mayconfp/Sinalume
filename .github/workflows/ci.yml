@@ -47,7 +47,7 @@ jobs:
         run: docker compose up -d --wait
 
       # O MediaPipe (extração no servidor, docs/balanceamento.md) carrega o EGL e o GLES do sistema no Linux,
-      # mesmo rodando em CPU. A imagem Docker da API vai precisar dos mesmos pacotes (item 10 do roteiro).
+      # mesmo rodando em CPU. A imagem Docker da API vai precisar dos mesmos pacotes (docs/limitations.md).
       - name: Bibliotecas de sistema do MediaPipe
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1 libgles2
 

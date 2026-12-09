@@ -74,7 +74,7 @@ estas condições obrigatórias:
 - o app cria o worker por uma política de Trusted Types própria (`signs-worker`), que só aceita a URL do
   worker do build; o CSP do app libera `worker-src 'self'` e só essa política.
 
-Motivo e testes: `docs/machine-learning.md`.
+Motivo e testes: `docs/architecture.md`, seção "Worker dos sinais".
 
 ## Criptografia
 - Senhas com Argon2id, usando `pwdlib` ou `argon2-cffi`. Não usar `passlib`.
@@ -178,7 +178,7 @@ Motivo e testes: `docs/machine-learning.md`.
   uso não comercial e não são publicados sem a análise da licença.
 
 ## Armazenamento de objetos
-Detalhes em `docs/security.md`.
+Ainda não implementado: entra com a coleta de sinais (`docs/limitations.md`). Regras fixadas antes:
 - Buckets privados, um por finalidade, sem acesso público.
 - Um token por bucket, com a permissão mínima. Nenhum token de administração no servidor.
 - Upload sempre pela API, que valida tudo antes de gravar. O navegador nunca recebe credencial nem URL
@@ -264,16 +264,16 @@ Cadeia de produção: Cloudflare → nginx → API.
 - [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/): riscos da camada de IA (prompt injection, saída insegura, envenenamento de dados, gasto sem limite).
 
 ## Pendências conhecidas
-Regras acima que ainda não são cumpridas. Cada uma tem o item do roteiro onde entra
-(`docs/escopo.md`, "Roteiro até o MVP"). Quando uma for feita, sai desta lista.
-- **trivy nas imagens Docker:** item 10 (deploy), junto com a imagem da API.
-- **Retenção dos dados do dataset:** item 8 (dataset), na mesma agenda de `src/db/retention.py`. Sessões,
+Regras acima que ainda não são cumpridas, com a etapa em que cada uma entra (ver `docs/limitations.md`,
+"Antes de produção"). Quando uma for feita, sai desta lista.
+- **trivy nas imagens Docker:** no deploy, junto com a imagem da API.
+- **Retenção dos dados do dataset:** com a coleta de sinais (dataset), na mesma agenda de `src/db/retention.py`. Sessões,
   tokens de uso único e chamadas já são apagados por ela.
-- **Alertas de picos de 401/403 e de gasto com LLM:** item 10 (deploy).
-- **Documento de resposta a vazamento de chave** (`docs/resposta-vazamento.md`): item 10 (deploy). A
+- **Alertas de picos de 401/403 e de gasto com LLM:** no deploy.
+- **Documento de resposta a vazamento de chave** (`docs/resposta-vazamento.md`): no deploy. A
   regra está em "Processo e monitoramento", mas o documento ainda não existe.
 - **LiveKit Cloud no desenvolvimento** (`docs/architecture.md`): o vídeo da chamada passa por servidor
-  fora do Brasil (LGPD, art. 33), só com contas de teste. Item 10 (deploy): servidor LiveKit próprio
+  fora do Brasil (LGPD, art. 33), só com contas de teste. No deploy: servidor LiveKit próprio
   ou o LiveKit citado como operador na política de privacidade, com a transferência avaliada.
-- **As seções Infraestrutura, Produção e Deploy e borda valem a partir do item 10 (deploy).** Antes
+- **As seções Infraestrutura, Produção e Deploy e borda valem a partir do deploy.** Antes
   disso, o projeto roda só em desenvolvimento.

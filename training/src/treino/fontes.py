@@ -78,7 +78,7 @@ AVISO_SLOVO = (
 
 PERFIS = {"cc-by": ("minds", "ifce"), "gratuito": ("minds", "ifce", "eqt")}
 """Fontes de treino de cada perfil (`--perfil` do treino). `cc-by`: só CC BY 4.0. `gratuito`: todas as
-aprovadas para treino, incluindo a NC; é o modelo principal. O Synae é só teste externo e
+liberadas para treino, incluindo a NC (só pesquisa; o modelo adotado usa o `cc-by`). O Synae é só teste externo e
 não entra em nenhum perfil."""
 
 AVISO_NC = (

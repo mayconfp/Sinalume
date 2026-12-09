@@ -1,5 +1,5 @@
 {
-  "_status": "Revisado em 2026-11-27. Só os isolados entram na Etapa A.",
+  "_status": "Revisado em 2026-11-27. Só os sinais isolados entram no treino.",
   "_sobre": "LIBRAS-EQT-UECE, 4ª versão (Zenodo 21398895, CC BY-NC 4.0, uso não comercial). Caminho no zip: 'Libras-EQT-UECE (RGB)/<nº>_<rótulo>/INFORMANTE <n>/IMG_<nnnn>.mp4'. O rótulo da pasta é o português; a glosa aqui é a palavra em maiúsculas. O artigo fala em 55 sinais isolados e 123 frases, mas as pastas com uma palavra só são 45 (44 rótulos: 'Oscilar.' aparece nas pastas 99 e 114). Os outros 10 devem estar entre as de duas palavras ('a_conferir'), que podem ser um sinal só em Libras.",
   "isolados": {
     "2_Sim.": "SIM",

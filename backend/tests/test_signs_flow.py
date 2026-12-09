@@ -295,7 +295,7 @@ async def test_rate_limit_por_usuario(auth_app, modelo, esperado, overrides):
     assert codigos == [200, 200, 429]
 
 
-# --- pesos para classificar no aparelho (seção 13) -----------------------------------------------------
+# --- pesos para classificar no aparelho ---------------------------------------------------------------
 
 import dataclasses  # noqa: E402
 

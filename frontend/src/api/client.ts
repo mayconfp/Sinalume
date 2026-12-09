@@ -1,5 +1,5 @@
 /**
- * Cliente da API (fetch próprio). Regras (docs/architecture.md, 3 e 8.6):
+ * Cliente da API (fetch próprio). Regras (docs/architecture.md e 8.6):
  * - só caminhos internos /auth, /speech, /gloss, /signs, /translation, /tts e /rooms: cookies e X-CSRF-Token nunca vão para outra origem;
  * - credentials "same-origin", redirect "error", timeout e cancelamento;
  * - X-CSRF-Token em todo método que altera estado;

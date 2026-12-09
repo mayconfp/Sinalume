@@ -1,6 +1,7 @@
 # Treino do classificador de sinais
 
-Projeto separado da API (Python 3.12, `uv`). Plano: [docs/machine-learning.md](../docs/machine-learning.md).
+Projeto separado da API (Python 3.12, `uv`). Dados, modelo e medidas:
+[docs/machine-learning.md](../docs/machine-learning.md).
 Datasets e atribuição: [CREDITS.md](../CREDITS.md).
 
 Todos os dados ficam em `SINALUME_DATA_DIR` (no `.env` da raiz), fora do repositório. Os scripts se
@@ -29,4 +30,4 @@ uv run pytest -q
 - Os pesos saem em `safetensors` com `modelo.json` (classes, limite de confiança, versões do
   extrator e da normalização) e `modelo.sha256`.
 - Mudou o extrator ou a normalização: suba a versão em `landmarks.py` ou `normalizar.py`. O
-  navegador (etapa 4) precisa fazer exatamente a mesma coisa.
+  navegador e o servidor precisam fazer exatamente a mesma coisa (os fixtures de paridade conferem).

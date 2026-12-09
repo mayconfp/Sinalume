@@ -158,7 +158,7 @@ def test_toda_fonte_baixavel_tem_licenca_conferida():
     assert [n for n, f in FONTES.items() if "NC" in f.licenca] == ["eqt"]  # só a EQT é não comercial
     assert FONTES["mendeley"].uso == "glosa"  # texto: nunca entra no treino de sinais
     assert all(f.uso == "sinais" for n, f in FONTES.items() if n not in ("mendeley", "slovo", "popsign"))
-    # Slovo e PopSign: só pré-treino (docs/machine-learning.md, docs/machine-learning.md), nunca num perfil de treino
+    # Slovo e PopSign: só pré-treino (docs/machine-learning.md), nunca num perfil de treino
     for pre in ("slovo", "popsign"):
         assert FONTES[pre].uso == "pre-treino" and not any(pre in fs for fs in PERFIS.values())
     assert all(f.registro.startswith("https://") for f in FONTES.values())

@@ -116,7 +116,7 @@ def tense_marker(sent: Any) -> Marker | None:
     return verb_tense(sent)
 
 
-# --- Tempo por oração (docs/ai-and-translation.md, "Tempo por oração") -----------------------------
+# --- Tempo por oração (docs/ai-and-translation.md) -----------------------------
 
 # Subordinadas ficam com a oração de cima ("disse que eu preciso"): só o verbo principal decide.
 SUBORDINATE = frozenset({"ccomp", "advcl", "csubj", "acl", "acl:relcl", "xcomp"})

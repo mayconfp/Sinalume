@@ -5,7 +5,7 @@ Uso:  uv run python -m scripts.purge_deleted_accounts [--days N]
 - A pessoa apaga a conta pela tela Conta: ela sai na hora (desativada, sessões derrubadas) e as linhas
   ficam até o fim do prazo, para desfazer um engano por suporte. Este script remove de vez.
 - Conecta com DATABASE_MIGRATION_URL, o usuário dono: a API não tem DELETE em users, de propósito.
-  Rode por cron, uma vez por dia (ver docs/deploy.md).
+  Rode por cron, uma vez por dia (o agendamento entra com o deploy, ver docs/limitations.md).
 - Sessões, tokens e o MFA caem em cascata; a auditoria fica, com user_id nulo.
 - Mostra só a contagem.
 """

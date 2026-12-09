@@ -1,5 +1,5 @@
 """Tensor normalizado de um sinal → o sinal reconhecido (docs/machine-learning.md), os pesos para
-classificar no aparelho (seção 13) e a extração no servidor quando o aparelho está lento
+classificar no aparelho e a extração no servidor quando o aparelho está lento
 (docs/balanceamento.md).
 
 No POST /signs/classificar, o corpo é binário, de tamanho exato: um cabeçalho fixo e N_QUADROS ×
@@ -93,7 +93,7 @@ class SignsService:
     ip: str
 
     async def pesos(self, user_id: uuid.UUID) -> bytes:
-        """Os pesos para classificar no aparelho (seção 13). Só com o recurso ligado e com todas as
+        """Os pesos para classificar no aparelho. Só com o recurso ligado e com todas as
         licenças do modelo na lista fechada; senão, 404 e o navegador volta a mandar o tensor."""
         await enforce_route_limit(
             self.limiter, self.settings.SIGNS_WEIGHTS_RATE_LIMIT, [f"signs-w:user:{user_id}", f"signs-w:ip:{self.ip}"]
