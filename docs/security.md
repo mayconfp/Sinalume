@@ -137,8 +137,20 @@ Motivo e testes: `docs/architecture.md`, seção "Worker dos sinais".
 - Se o LLM falhar (erro, timeout, saída inválida ou teto atingido), a tela mostra a glosa, nunca uma
   frase inventada.
 - Agentes só com ferramentas de uma lista fechada. Nenhuma ferramenta escreve no banco ou executa código.
-- Agentes futuros também têm: limite de passos por execução; registro de cada chamada de ferramenta,
-  sem conteúdo pessoal; teste de prompt injection para cada ferramenta.
+- Todo agente também tem: limite de passos por execução; registro de cada chamada de ferramenta, sem
+  conteúdo pessoal; teste de prompt injection para cada ferramenta. O assistente do guia de sinais
+  (`src/module/assistant/`, `docs/adr/011-assistente-com-agno.md`) segue isso com `tool_call_limit`, um
+  teto de pedidos ao modelo no transporte HTTP, host fixo e a telemetria do framework desligada.
+- O assistente recebe texto livre, por isso tem camadas antes do modelo, na ordem:
+  - checagens locais de dados pessoais (CPF, telefone e e-mail) e de frases de injeção, antes de qualquer
+    rede;
+  - o classificador local de injeção (Llama Prompt Guard 2, conferido por SHA-256 e obrigatório em
+    produção);
+  - a moderação da OpenAI.
+- Quando uma camada barra a pergunta, o modelo não é chamado; quando falha, a pergunta é recusada (falha
+  fechada, fora dos `pre_hooks` do Agno, que seguem a execução quando um hook dá erro).
+- O assistente nunca recebe conteúdo da conversa nem histórico, e cada sinal da resposta é conferido no
+  servidor. Detalhes em `docs/assistente.md`.
 - Conjunto de avaliação versionado, rodado a cada troca de modelo ou de prompt.
 - Toda chamada de LLM tem timeout, limite de tokens e teto de gasto por usuário.
 - Conta e chave de LLM de desenvolvimento separadas das de produção, com limite de gasto configurado

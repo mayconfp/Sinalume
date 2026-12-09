@@ -35,6 +35,7 @@ from src.module.rooms.livekit import create_livekit_gateway
 from src.module.signs.ao_vivo import Capacidade
 from src.module.signs.extrator import Extrator
 from src.module.speech.remote import create_remote_transcriber
+from src.module.assistant.agent import criar_motor
 from src.module.translation.llm import create_llm_client
 from src.util.crypto import Crypto
 from src.util.email import EmailSender, MemoryEmailSender, SmtpEmailSender
@@ -281,6 +282,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     created_llm = app.state.llm is None
     if created_llm:
         app.state.llm = create_llm_client(settings)
+    # Assistente do guia de sinais (docs/adr/011-assistente-com-agno.md). Os testes injetam um motor com
+    # transporte falso em app.state.assistant.
+    created_assistant = app.state.assistant is None
+    if created_assistant:
+        app.state.assistant = criar_motor(settings)
     # LiveKit da videochamada (docs/architecture.md). Os testes injetam um falso em app.state.livekit.
     created_livekit = app.state.livekit is None
     if created_livekit:
@@ -307,6 +313,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if app.state.llm is not None and created_llm:
             await app.state.llm.aclose()
         app.state.llm = None
+        if created_assistant:
+            app.state.assistant = None
         if app.state.livekit is not None and created_livekit:
             await app.state.livekit.aclose()
         app.state.livekit = None
@@ -396,6 +404,7 @@ def create_app(
     app.state.crypto = None
     app.state.ml_executor = None
     app.state.llm = None
+    app.state.assistant = None
     app.state.livekit = None
     app.state.transcriber = None
     # Extração dos sinais no servidor (docs/balanceamento.md): sessões abertas neste processo e quem cria

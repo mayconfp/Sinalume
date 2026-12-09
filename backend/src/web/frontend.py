@@ -34,6 +34,7 @@ APP_ROUTES = (
     "/conversa",
     "/falar",
     "/sinalizar",
+    "/sinais",
     "/termos",
     "/privacidade",
     "/creditos",

@@ -27,6 +27,7 @@ import { Botao } from "../ui/Botao";
 import { Icone } from "../ui/icons";
 import { AppLayout } from "../ui/AppLayout";
 import { AvisoTraducao } from "../ui/AvisoTraducao";
+import { LinkSinais } from "../ui/LinkSinais";
 import styles from "./Conversa.module.css";
 
 /** As falas mais antigas saem da tela (e da memória) depois disso. */
@@ -185,6 +186,7 @@ export function Conversa() {
             </div>
           </figure>
           <AvisoTraducao />
+          <LinkSinais />
 
           <div className={styles.acoes}>
             <button

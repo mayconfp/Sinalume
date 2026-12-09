@@ -20,6 +20,7 @@ import { Botao } from "../ui/Botao";
 import { Icone } from "../ui/icons";
 import { AppLayout } from "../ui/AppLayout";
 import { AvisoTraducao } from "../ui/AvisoTraducao";
+import { LinkSinais } from "../ui/LinkSinais";
 import styles from "./Sinalizar.module.css";
 
 /** " (ida e volta 380 ms, JPEG 20 ms)": o que já foi medido da extração no servidor. */
@@ -117,6 +118,7 @@ export function Sinalizar() {
             </p>
           </div>
           <EscolhaServidor usar={usarServidor} mudar={setUsarServidor} />
+          <LinkSinais />
         </section>
 
         <section className={styles.margem} aria-labelledby="lado-sinais">

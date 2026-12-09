@@ -34,6 +34,13 @@ em Libras.
   alguém fluente; o modo neural do tradutor não foi validado por pessoa fluente.
 - **Transcrição:** nomes próprios são o ponto fraco de qualquer reconhecedor de fala; com a CPU ocupada,
   o modelo `large-v3-turbo` fica lento demais para uso.
+- **Assistente do guia de sinais:** desligado por padrão, e o conjunto de avaliação
+  (`backend/eval/assistente.md`) ainda não rodou com o modelo real. O classificador de injeção (Llama
+  Prompt Guard 2) está pronto no código, mas espera o acesso ao modelo da Meta e a exportação; até lá, só
+  as checagens locais e a moderação filtram a pergunta, e o limiar dele ainda não foi calibrado. Os guardrails de entrada pegam
+  ataques e dados pessoais comuns, mas não provam resistência a ataques elaborados: o que limita o dano é
+  o assistente só ter ferramentas de leitura e a saída ser conferida no servidor
+  ([adr/011](adr/011-assistente-com-agno.md)).
 - **Tradução automática não substitui intérprete.** Os Termos do VLibras não autorizam as traduções
   automáticas em aulas, audiências, atos oficiais e vídeos publicados; o app avisa isso onde a tradução
   aparece.
@@ -67,13 +74,12 @@ Itens do roteiro de deploy que ainda não existem. As regras correspondentes est
 
 ## Próximos passos
 
-1. Um guia "Sinais que eu reconheço", com o avatar mostrando cada sinal.
-2. Retreinar com gravações de gestos que não são sinais e calibrar o limite de confiança com webcams de
+1. Retreinar com gravações de gestos que não são sinais e calibrar o limite de confiança com webcams de
    pessoas diferentes.
-3. Validar com pessoas surdas e com intérpretes, inclusive as frases montadas pelo LLM.
-4. Mais sinais por coleta própria:
+2. Validar com pessoas surdas e com intérpretes, inclusive as frases montadas pelo LLM.
+3. Mais sinais por coleta própria:
    - consentimento registrado antes de gravar, inclusive o dos responsáveis por menores;
    - só landmarks;
    - revisão antes do treino;
    - retenção definida.
-5. Publicar, com servidor próprio no Brasil e a política de privacidade revisada.
+4. Publicar, com servidor próprio no Brasil e a política de privacidade revisada.

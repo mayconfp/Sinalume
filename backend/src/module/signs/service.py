@@ -40,10 +40,10 @@ from src.errors.router import (
 )
 from src.ml.executor import InferenceBusy, InferenceExecutor, InferenceTimeout
 from src.ml.registry import ModelRegistry
-from src.module.signs import ao_vivo, pesos_web
+from src.module.signs import ao_vivo, pesos_web, vocabulario
 from src.module.signs.ao_vivo import MAX_BYTES_QUADRO, Capacidade, Fechamento, QuadroInvalido
 from src.module.signs.gru import Classificador
-from src.module.signs.schemas import Candidato, ClassificacaoOut
+from src.module.signs.schemas import Candidato, ClassificacaoOut, VocabularioOut, sinal_out
 
 logger = logging.getLogger("src.signs")
 
@@ -104,6 +104,17 @@ class SignsService:
         dados = pesos_web.montar(modelo)
         logger.info("Pesos do classificador entregues ao navegador (%d bytes)", len(dados))
         return dados
+
+    async def vocabulario(self, user_id: uuid.UUID) -> VocabularioOut:
+        """Os sinais do modelo carregado e a glosa do avatar de cada um (guia "Sinais que eu reconheço")."""
+        await enforce_route_limit(
+            self.limiter, self.settings.SIGNS_VOCAB_RATE_LIMIT, [f"signs-v:user:{user_id}", f"signs-v:ip:{self.ip}"]
+        )
+        modelo = self.models.signs
+        if modelo is None:
+            raise service_unavailable_error()
+        sinais = vocabulario.vocabulario(modelo, self.models.bundle_index)
+        return VocabularioOut(sinais=[sinal_out(s.nome, s.avatar) for s in sinais])
 
     async def classificar(self, data: bytes, content_type: str | None, user_id: uuid.UUID) -> ClassificacaoOut:
         await enforce_route_limit(

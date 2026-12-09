@@ -1,0 +1,248 @@
+/* Guia "Sinais que eu reconheço": a lista e o avatar com o assistente. Celular primeiro. */
+.sinais {
+  display: grid;
+  gap: var(--e-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.margem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  min-width: 0;
+  padding: var(--e-5);
+  background: var(--superficie);
+  border: 1px solid var(--borda-suave);
+  border-radius: var(--raio-palco);
+}
+
+.lado {
+  font-size: var(--t-1);
+  font-weight: var(--peso-marca);
+}
+
+.rotulo {
+  font-size: var(--t-0);
+  font-weight: var(--peso-rotulo);
+  color: var(--texto-2);
+  margin: var(--e-3) 0 0;
+}
+
+.vazio,
+.nota {
+  color: var(--texto-2);
+  margin: 0;
+}
+
+.nota {
+  font-size: var(--t-0);
+  max-width: 60ch;
+}
+
+.erro {
+  margin: 0;
+  color: var(--alerta);
+  font-weight: var(--peso-rotulo);
+}
+
+/* Cada sinal é uma peça: pílulas, como a glosa na tela Falar. */
+.pilulas,
+.sinaisResposta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sinaisResposta li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.pilula {
+  min-height: var(--alvo-minimo);
+  padding: var(--e-1) var(--e-4);
+  border: 2px solid var(--borda);
+  border-radius: var(--raio-pilula);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--peso-rotulo);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color var(--tempo-curto) ease-out, border-color var(--tempo-curto) ease-out;
+}
+
+.pilula:hover:not([aria-disabled="true"]) {
+  border-color: var(--acao);
+}
+
+.pilula:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 3px;
+}
+
+/* O sinal que o avatar está mostrando: preenchido (forma e cor, não só cor). */
+.pilula[aria-current="true"] {
+  background: var(--acao);
+  border-color: var(--acao);
+  color: var(--acao-texto);
+}
+
+.pilula[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.pilulaSemAvatar {
+  display: inline-flex;
+  flex-direction: column;
+  padding: var(--e-1) var(--e-4);
+  border: 2px dashed var(--borda);
+  border-radius: var(--raio-pilula);
+  font-weight: var(--peso-rotulo);
+}
+
+.motivo {
+  font-size: var(--t-0);
+  font-weight: normal;
+  color: var(--texto-2);
+}
+
+.dicas {
+  display: grid;
+  gap: var(--e-1);
+  margin: 0;
+  padding-left: 1.25rem;
+  max-width: 60ch;
+}
+
+.palco {
+  position: relative;
+  margin: 0;
+  border-radius: calc(var(--raio-palco) - 0.25rem);
+  background: var(--palco);
+  box-shadow: var(--sombra-palco);
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  max-height: 40vh;
+  width: 100%;
+}
+
+.avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--branco);
+}
+
+.semAvatar {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--e-5);
+  text-align: center;
+  color: var(--palco-texto);
+}
+
+.estado {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  margin: 0;
+  font-weight: var(--peso-rotulo);
+}
+
+.assistente {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  padding-top: var(--e-3);
+  border-top: 1px solid var(--borda-suave);
+}
+
+.formulario {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.pergunta {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: var(--e-3);
+  border: 2px solid var(--borda);
+  border-radius: var(--raio-campo);
+  background: var(--fundo);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.pergunta:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.linhaEnvio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+}
+
+.contador {
+  color: var(--texto-2);
+  font-size: var(--t-0);
+}
+
+.resposta {
+  display: grid;
+  gap: var(--e-3);
+}
+
+/* A resposta do assistente: texto simples, para ler com calma. */
+.textoResposta {
+  margin: 0;
+  font-size: var(--t-1);
+  line-height: 1.4;
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.selo {
+  font-size: var(--t-0);
+  color: var(--texto-2);
+}
+
+.selo[data-reconhecido="sim"] {
+  color: inherit;
+  font-weight: var(--peso-rotulo);
+}
+
+/* Com espaço (820 px ou mais) ou com o celular deitado: lista e avatar lado a lado. */
+@media (min-width: 820px), (max-height: 499px) and (orientation: landscape) {
+  .sinais {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: start;
+  }
+
+  .margem {
+    padding: var(--e-6);
+  }
+
+  .palco {
+    max-height: 55vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pilula {
+    transition: none;
+  }
+}

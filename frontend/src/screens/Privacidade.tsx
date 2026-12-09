@@ -53,6 +53,13 @@ export function Privacidade() {
             artificial, que monta a frase em português. Nunca o seu e-mail ou outro dado da conta.
           </li>
           <li>
+            <strong>Assistente do guia de sinais:</strong> a pergunta que você escreve vai ao mesmo provedor de
+            inteligência artificial, sozinha, sem a conversa, sem histórico e sem dado da conta, primeiro para
+            conferir se o conteúdo é seguro e depois para ser respondida. Não escreva dados pessoais nela: perguntas
+            com CPF, telefone ou e-mail são recusadas antes de sair do nosso servidor. A pergunta e a resposta não
+            são guardadas.
+          </li>
+          <li>
             <strong>Voz da frase:</strong> a frase montada é transformada em voz no nosso próprio servidor, na memória,
             e descartada. Dá para desligar a voz na tela.
           </li>
@@ -64,7 +71,10 @@ export function Privacidade() {
 
         <h2 className={styles.subtitulo}>Com quem os dados passam</h2>
         <ul>
-          <li>Provedor de inteligência artificial (OpenAI), só a glosa do "Montar frase".</li>
+          <li>
+            Provedor de inteligência artificial (OpenAI), só a glosa do "Montar frase" e a pergunta feita ao assistente
+            do guia de sinais.
+          </li>
           <li>Servidor de chamadas (LiveKit), o vídeo e o áudio das chamadas.</li>
           <li>Hospedagem do servidor e a rede de entrega (Cloudflare), que protegem e levam o tráfego.</li>
           <li>Provedor de e-mail, para os e-mails da conta (confirmação e senha).</li>

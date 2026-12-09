@@ -1,4 +1,5 @@
 import { z } from "../lib/zod";
+import { isGlossToken, MAX_TOKEN_CHARS } from "../player/alphabet";
 import { MAX_BYTES_PESOS } from "../signs/classificador";
 import { C } from "../signs/constantes";
 import { TAMANHO_TENSOR } from "../signs/mensagens";
@@ -76,4 +77,19 @@ export function pesosDaMemoria(): Promise<ArrayBuffer> {
 /** Ao sair da conta ou quando a sessão acaba. */
 export function esquecerPesos(): void {
   pesosDaSessao = null;
+}
+
+const NomeDoSinal = z.string().min(1).max(64);
+/** Nome exato de um sinal do VLibras (o player confere o alfabeto de novo). */
+const GlosaDoAvatar = z.array(z.string().min(1).max(MAX_TOKEN_CHARS).refine(isGlossToken)).min(1).max(4);
+
+export const Vocabulario = z.object({
+  sinais: z.array(z.object({ nome: NomeDoSinal, avatar: GlosaDoAvatar.nullable() })).max(200),
+});
+
+export type Vocabulario = z.infer<typeof Vocabulario>;
+
+/** Os sinais que a câmera reconhece e como o avatar mostra cada um (guia "Sinais que eu reconheço"). */
+export function buscarVocabulario(signal?: AbortSignal): Promise<Vocabulario> {
+  return request("/signs/vocabulario", Vocabulario, signal ? { signal } : {});
 }

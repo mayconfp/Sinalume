@@ -15,3 +15,4 @@ consequências. Uma decisão nova que substitui outra ganha um número novo e ap
 | [008](008-rate-limit-asgi-no-redis.md) | Rate limit por middleware ASGI próprio, no Redis | 2026-11-06 |
 | [009](009-rls-e-usuario-de-privilegio-minimo.md) | RLS no PostgreSQL com usuário de privilégio mínimo | 2026-11-06 |
 | [010](010-respostas-de-auth-em-tempo-constante.md) | Respostas de auth em tempo mínimo fixo | 2026-11-18 |
+| [011](011-assistente-com-agno.md) | Assistente do guia de sinais com Agno, ao lado da tradução | 2026-12-09 |

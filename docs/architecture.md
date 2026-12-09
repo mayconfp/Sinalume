@@ -59,9 +59,9 @@ Linha tracejada: caminho alternativo, usado só quando o aparelho não dá conta
 
 | Componente | Tecnologia | Papel |
 | --- | --- | --- |
-| API | FastAPI (Python 3.12), uvicorn | Auth, rotas de voz, glosa, sinais, tradução, voz da frase e chamadas; serve o build do front |
+| API | FastAPI (Python 3.12), uvicorn | Auth, rotas de voz, glosa, sinais, tradução, voz da frase, chamadas e assistente; serve o build do front |
 | Banco | PostgreSQL com RLS | Contas, sessões, MFA, chamadas e auditoria |
-| Redis | Redis | Rate limit, bloqueio por força bruta, denylist de sessões, tetos de gasto do LLM e travas |
+| Redis | Redis | Rate limit, bloqueio por força bruta, denylist de sessões, tetos de gasto do LLM (tradução e assistente) e travas |
 | Front | React 19, Vite, TypeScript estrito, CSS Modules, Zod | Telas, captura de microfone e câmera, worker dos sinais |
 | Player do avatar | Build Unity do VLibras, servido por `backend/src/player_server/` | Origem separada, num iframe com `sandbox` |
 | Videochamada | LiveKit (`livekit-api` no servidor, `livekit-client` no front) | Áudio, vídeo e canal de dados das legendas |
@@ -73,7 +73,7 @@ Linha tracejada: caminho alternativo, usado só quando o aparelho não dá conta
 backend/src/
 ├── main.py            # criação do app, middlewares, headers de segurança, CSP, registro dos routers
 ├── deps.py            # aliases *Dep usados pelos routers (banco, usuário, modelos, rate limit, CSRF...)
-├── core/              # config validada no startup, cliente do Redis (kv), rate limit
+├── core/              # config validada no startup, cliente do Redis (kv), rate limit, teto de tokens do LLM
 ├── db/                # sessão com o contexto do RLS, base, registro, retenção agendada
 ├── errors/router.py   # erros padronizados (nunca stack trace nem detalhe interno)
 ├── util/              # criptografia, e-mail, JWT, senhas, TOTP, tempo mínimo de resposta
@@ -84,9 +84,10 @@ backend/src/
     ├── auth/          # cadastro, login, sessão em cookie, CSRF, reset de senha, MFA, conta
     ├── speech/        # áudio → texto
     ├── gloss/         # texto → glosa
-    ├── signs/         # classificação, pesos para o navegador e extração ao vivo (WebSocket)
+    ├── signs/         # classificação, vocabulário, pesos para o navegador e extração ao vivo (WebSocket)
     ├── translation/   # glosa → frase (LLM)
     ├── tts/           # frase → voz (Piper)
+    ├── assistant/     # assistente do guia de sinais (Agno, ferramentas só de leitura; docs/assistente.md)
     └── rooms/         # videochamada: convite, tokens e webhook do LiveKit
 ```
 
@@ -194,7 +195,7 @@ Decisão e alternativas: [adr/009](adr/009-rls-e-usuario-de-privilegio-minimo.md
 ```
 frontend/src/
 ├── api/        # cliente da API (só caminhos internos) e schemas Zod (jitless) de cada resposta
-├── screens/    # telas (Falar, Sinalizar, Conversa, Chamada, Conta, auth, Termos, Privacidade...)
+├── screens/    # telas (Falar, Sinalizar, Conversa, Chamada, guia de sinais, Conta, auth, Termos...)
 ├── ui/         # componentes de interface
 ├── sessao/     # estado da sessão e renovação do token
 ├── gravacao/   # captura do microfone

@@ -31,6 +31,10 @@ dependencies = [
     # Extração dos sinais no servidor quando o aparelho está lento (docs/balanceamento.md): a mesma versão
     # do training/, com os mesmos .task; traz o opencv-contrib-python (decodifica o JPEG do quadro)
     "mediapipe==1.2.3",
+    # Assistente do guia de sinais (docs/adr/011-assistente-com-agno.md): agente com ferramentas de leitura;
+    # o openai vem por exigencia do agno.models.openai
+    "agno==3.2.1",
+    "openai==3.59.0",
 ]
 
 [project.optional-dependencies]
@@ -50,6 +54,8 @@ dev = [
 
 [tool.uv]
 package = false
+# Versoes publicadas ha pelo menos duas semanas tambem nas dependencias indiretas (docs/security.md).
+constraint-dependencies = ["wcwidth<=0.9.5"]
 
 [tool.uv.sources]
 vlibras-translator = { index = "testpypi" }

@@ -71,6 +71,19 @@ const CREDITOS = [
     detalhe: "A voz em português que lê a frase. Ajustada a partir de um modelo treinado com o Hi-Fi TTS.",
   },
   {
+    nome: "Agno",
+    licenca: "Apache-2.0",
+    fonte: "https://github.com/agno-agi/agno",
+    detalhe: "agno 3.2.1: o agente do assistente do guia de sinais, no servidor.",
+  },
+  {
+    nome: "Llama Prompt Guard 2 86M (Meta). Built with Llama",
+    licenca: "Llama 4 Community License",
+    fonte: "https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M",
+    detalhe:
+      "Detecta tentativas de manipular o assistente, no nosso servidor. Llama 4 is licensed under the Llama 4 Community License, Copyright © Meta Platforms, Inc. All Rights Reserved.",
+  },
+  {
     nome: "segno (Lars Heuer)",
     licenca: "BSD-3-Clause",
     fonte: "https://github.com/heuer/segno",

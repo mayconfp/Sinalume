@@ -7,6 +7,10 @@ frase por LLM e voz. O reconhecimento de sinais em si está em [machine-learning
 saída fixas. O caminho em tempo real é um pipeline, não um agente. Não há ferramentas nem decisões do
 modelo sobre o que fazer a seguir (ver [adr/003](adr/003-llm-so-de-glosa-para-frase.md)).
 
+O único agente é o assistente do guia de sinais, fora do caminho da conversa: responde perguntas sobre os
+sinais e o uso do Sinalume, com ferramentas só de leitura (seção [Assistente do guia de
+sinais](#assistente-do-guia-de-sinais-assistant) e [adr/011](adr/011-assistente-com-agno.md)).
+
 ## Rotas
 
 Todas exigem sessão e CSRF, têm rate limit por usuário e por IP e respondem com `Cache-Control: no-store`.
@@ -18,6 +22,7 @@ Todas exigem sessão e CSRF, têm rate limit por usuário e por IP e respondem c
 | `POST /speech/gloss` | áudio no corpo | texto, glosa, tokens e duração |
 | `POST /translation/sentence` | tokens de glosa | frase e glosa |
 | `POST /tts/speak` | frase | WAV |
+| `POST /assistente/perguntar` | pergunta (texto, até 500) | resposta e sinais conferidos |
 
 ## Fala → texto (`speech/`)
 
@@ -133,10 +138,23 @@ não as autorizam em atividades educacionais, audiências, atos oficiais e produ
 mostra um aviso fixo onde a tradução aparece, e os Termos do Sinalume explicam as restrições. Cópia datada
 dos Termos do VLibras: [referencias/](referencias/).
 
+## Assistente do guia de sinais (`assistant/`)
+
+Fica no guia "Sinais que eu reconheço" (`/sinais`), que lista os sinais do modelo carregado
+(`GET /signs/vocabulario`) e mostra cada um no avatar. O assistente responde perguntas como "tem o sinal
+de casa?" com um agente (Agno) que só tem ferramentas de leitura. Antes do modelo, passam:
+- checagens locais de dados pessoais e de injeção;
+- um classificador de injeção no nosso servidor (Llama Prompt Guard 2);
+- a moderação da OpenAI.
+
+Depois, a saída é conferida no servidor. Funcionamento, ferramentas, camadas de proteção, limites e
+avaliação: [assistente.md](assistente.md). Decisão: [adr/011](adr/011-assistente-com-agno.md).
+
 ## Segurança da camada de IA
 
 As regras estão em [security.md](security.md), seção "IA e LLM". Em resumo:
 - texto transcrito, sinais e qualquer conteúdo de usuário são dados, nunca instruções;
-- o LLM só recebe glosa validada pelo alfabeto;
+- na tradução, o LLM só recebe glosa validada pelo alfabeto;
+- o assistente só tem ferramentas de leitura de uma lista fechada, e a saída dele é conferida no servidor;
 - a saída é sempre validada por schema estrito, e a frase nunca acrescenta informação que a glosa não tem;
 - toda chamada tem timeout, limite de tokens e teto de gasto por usuário.

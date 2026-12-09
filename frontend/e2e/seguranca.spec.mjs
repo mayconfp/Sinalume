@@ -43,7 +43,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.describe("headers e CSP do build", () => {
-  for (const caminho of ["/", "/falar", "/entrar"]) {
+  for (const caminho of ["/", "/falar", "/sinais", "/entrar"]) {
     test(`headers de segurança em ${caminho}`, async ({ request }) => {
       const resposta = await request.get(caminho);
       expect(resposta.status()).toBe(200);

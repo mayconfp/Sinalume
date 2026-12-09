@@ -40,6 +40,9 @@ PIPER_MANIFEST = safe_load.CHECKSUMS_DIR / "piper-pt_BR-faber-medium.sha256"
 PIPER_VOICE_FILE = "pt_BR-faber-medium.onnx"
 # Os mesmos .task do treino e do navegador (src/web/frontend.py serve os mesmos arquivos).
 MEDIAPIPE_MANIFEST = safe_load.CHECKSUMS_DIR / "mediapipe-tasks.sha256"
+# Classificador de injeção do assistente (Llama Prompt Guard 2 86M em ONNX, exportado por
+# training/scripts/exportar_prompt_guard.py). O manifesto entra junto com a primeira exportação.
+PROMPT_GUARD_MANIFEST = safe_load.CHECKSUMS_DIR / "prompt-guard-2-86m.sha256"
 
 
 class ModelLoadError(RuntimeError):
@@ -64,6 +67,8 @@ class ModelRegistry:
     tts_lock: threading.Lock = field(default_factory=threading.Lock, compare=False)
     # Bytes dos .task do MediaPipe (nome → conteúdo); None com SIGNS_LIVE_ENABLED=false.
     mediapipe: Mapping[str, bytes] | None = None
+    # Classificador de injeção do assistente (src/module/assistant/classificador.py); None se desligado.
+    prompt_guard: Any = None
 
 
 def load_bundle_index(manifest: Path = BUNDLES_MANIFEST) -> dict[str, str]:
@@ -88,6 +93,20 @@ def _create_signs(model_dir: Path) -> Any:
         return carregar(model_dir)
     except ModeloInvalido as exc:
         raise ModelLoadError(f"Sinais: {exc}") from exc
+
+
+def load_prompt_guard(model_dir: Path, manifest: Path = PROMPT_GUARD_MANIFEST) -> Any:
+    """Confere o SHA-256 de cada arquivo e carrega. Sem manifesto, sem pasta ou com formato inesperado, a
+    API não sobe: com o classificador ligado, o assistente nunca roda sem ele."""
+    from src.module.assistant.classificador import ClassificadorInvalido, carregar
+
+    if not manifest.is_file():
+        raise ModelLoadError("Classificador de injeção: manifesto de checksums não encontrado")
+    _verify(model_dir, manifest, "Classificador de injeção")
+    try:
+        return carregar(model_dir)
+    except ClassificadorInvalido as exc:
+        raise ModelLoadError(f"Classificador de injeção: {exc}") from exc
 
 
 def load_mediapipe_tasks(model_dir: Path, manifest: Path = MEDIAPIPE_MANIFEST) -> dict[str, bytes]:
@@ -201,6 +220,11 @@ def load_models(settings: Settings) -> ModelRegistry:
         mediapipe = load_mediapipe_tasks(settings.MEDIAPIPE_MODEL_DIR)
         logger.info("MediaPipe para a extração no servidor carregado de %s", _shown(settings.MEDIAPIPE_MODEL_DIR))
 
+    prompt_guard = None
+    if settings.ASSISTANT_ENABLED and settings.ASSISTANT_PROMPT_GUARD_ENABLED:
+        prompt_guard = load_prompt_guard(settings.PROMPT_GUARD_MODEL_DIR)
+        logger.info("Classificador de injeção carregado de %s", _shown(settings.PROMPT_GUARD_MODEL_DIR))
+
     return ModelRegistry(
         whisper=whisper,
         translator=translator,
@@ -209,4 +233,5 @@ def load_models(settings: Settings) -> ModelRegistry:
         signs=signs,
         tts=tts,
         mediapipe=mediapipe,
+        prompt_guard=prompt_guard,
     )

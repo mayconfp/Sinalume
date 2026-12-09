@@ -29,6 +29,15 @@ cd backend && uv run python -c "from cryptography.fernet import Fernet; print(Fe
 
 A API não sobe com segredos fracos, repetidos ou faltando: a configuração é validada no startup.
 
+Opcionais que usam o LLM (`LLM_PROVIDER`, `LLM_API_KEY`, com uma chave de desenvolvimento e limite de
+gasto no provedor):
+- **Montar frase:** `LLM_MODEL`;
+- **assistente do guia de sinais:** `ASSISTANT_ENABLED=true` e `ASSISTANT_MODEL`. Desligado, o guia
+  funciona sem ele. O classificador de injeção (`ASSISTANT_PROMPT_GUARD_ENABLED=true`) precisa do modelo
+  exportado (`docs/assistente.md`, "Gerar o classificador"). A avaliação com o modelo real roda com
+  `cd backend && uv run --offline python -m scripts.eval_assistant` e grava o resultado em `spikes/`, fora do
+  Git.
+
 ## 2. Banco, Redis e e-mail
 
 ```bash

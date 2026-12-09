@@ -28,6 +28,7 @@ import { useSala, type ErroSala } from "../chamada/useSala";
 import { ROTAS } from "../routes";
 import { AppLayout } from "../ui/AppLayout";
 import { Botao } from "../ui/Botao";
+import { LinkSinais } from "../ui/LinkSinais";
 import { QrCode } from "../ui/QrCode";
 import { Status } from "../ui/Status";
 import styles from "./Chamada.module.css";
@@ -190,6 +191,7 @@ export function Chamada() {
             <Botao icone="camera" onClick={() => void novaChamada()} disabled={ocupado}>
               Nova chamada
             </Botao>
+            <LinkSinais />
           </section>
         )}
 

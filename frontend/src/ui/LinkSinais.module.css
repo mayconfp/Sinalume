@@ -1,0 +1,7 @@
+.atalho {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  margin: 0;
+  font-weight: var(--peso-rotulo);
+}

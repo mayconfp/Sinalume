@@ -16,6 +16,12 @@ da outra, e os sinais, de volta, viram texto.
   isolada.
 - **LLM com travas:** recebe só glosa validada, devolve saída conferida por schema estrito, tem teto de
   gasto por pessoa e, se falhar, a tela mostra a glosa.
+- **Agente de IA com guardrails em camadas:** um assistente (Agno, com tool calling) no guia de sinais.
+  - Ferramentas só de leitura.
+  - Antes do modelo: dados pessoais barrados no servidor, um classificador de prompt injection rodando
+    localmente (Llama Prompt Guard 2 em ONNX) e a moderação da OpenAI.
+  - Teto de chamadas e de gasto, e cada sinal da resposta conferido no servidor.
+  - Detalhes em [docs/assistente.md](docs/assistente.md).
 - **Videochamada com legendas** da fala e dos sinais, pelo LiveKit.
 - **Segurança como regra:** CSP com nonce e Trusted Types, RLS no PostgreSQL, MFA, rate limit no Redis e
   um teste que confere o documento de segurança contra o código.
@@ -39,6 +45,7 @@ real, ainda não tem uma solução madura. É aí que o Sinalume quer chegar.
 | **Sinalizar** | Você sinaliza na câmera, o Sinalume reconhece cada sinal, monta a frase em português e pode lê-la em voz alta. |
 | **Conversa** | Os dois lados num aparelho só: uma pessoa fala, a outra sinaliza, uma vez de cada. |
 | **Chamada** | Videochamada entre duas pessoas por link de convite, com legendas da fala e dos sinais dentro da chamada. |
+| **Sinais** | Lista os sinais que a câmera reconhece e mostra cada um no avatar. Um assistente responde dúvidas ("tem o sinal de casa?") e mostra o sinal no avatar (desligado por padrão). |
 | **Conta** | Senha, verificação em duas etapas (MFA), aparelhos conectados, baixar os próprios dados e apagar a conta. |
 
 Nada da conversa fica guardado: o áudio é transcrito na memória e descartado, e a imagem da câmera nunca é
@@ -80,11 +87,10 @@ servidor ficou menor que a diferença entre a GPU e a CPU do próprio aparelho. 
 
 ## Para onde vamos
 
-1. Um guia "Sinais que eu reconheço", com o avatar mostrando cada sinal.
-2. Calibrar o limite de confiança com webcams de verdade, de pessoas diferentes.
-3. Validar com pessoas surdas e com intérpretes, inclusive as frases montadas pela IA.
-4. Mais sinais: coleta própria, com consentimento e revisão antes do treino.
-5. Publicar (servidor próprio no Brasil, com a política de privacidade revisada).
+1. Calibrar o limite de confiança com webcams de verdade, de pessoas diferentes.
+2. Validar com pessoas surdas e com intérpretes, inclusive as frases montadas pela IA.
+3. Mais sinais: coleta própria, com consentimento e revisão antes do treino.
+4. Publicar (servidor próprio no Brasil, com a política de privacidade revisada).
 
 Limitações e o que falta antes de produção: [docs/limitations.md](docs/limitations.md).
 
@@ -204,6 +210,7 @@ flowchart LR
 | [docs/balanceamento.md](docs/balanceamento.md) | Onde roda cada etapa do reconhecimento, como decide e o que vai ao servidor |
 | [docs/machine-learning.md](docs/machine-learning.md) | Dados, extração, normalização, modelos, medidas e o que não funcionou |
 | [docs/ai-and-translation.md](docs/ai-and-translation.md) | Fala → texto, texto → glosa, glosa → frase com LLM, voz e avaliação |
+| [docs/assistente.md](docs/assistente.md) | O agente do guia de sinais: tool calling, ferramentas, camadas de guardrails, limites e avaliação |
 | [docs/security.md](docs/security.md) | Todas as regras de segurança e as pendências conhecidas |
 | [docs/desenvolvimento.md](docs/desenvolvimento.md) | Instalar, configurar, rodar e testar localmente |
 | [docs/limitations.md](docs/limitations.md) | Limitações, o que falta antes de produção e próximos passos |
@@ -233,8 +240,8 @@ teste confere que o documento e o código continuam batendo.
 
 ```
 backend/     API (FastAPI), servidor do player do avatar, migrações, scripts e testes
-  src/module/  auth, speech, gloss, signs, translation, tts e rooms
-  eval/        conjunto de avaliação da tradução glosa → frase
+  src/module/  auth, speech, gloss, signs, translation, tts, rooms e assistant
+  eval/        conjuntos de avaliação da tradução (glosa → frase) e do assistente
 frontend/    app web (React), com os testes unitários ao lado do código e os de ponta a ponta em e2e/
 training/    extração, normalização, treino e exportação do classificador de sinais (fora da API)
 docs/        arquitetura, segurança, modelos, limitações e decisões (adr/)

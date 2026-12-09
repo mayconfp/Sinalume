@@ -415,3 +415,76 @@ async def test_pesos_nao_aceitam_post_nem_parametro_de_caminho(pesos_client):
 
     assert (await pesos_client.post("/signs/pesos", headers=csrf(pesos_client))).status_code == 405
     assert (await pesos_client.get("/signs/pesos/../../.env")).status_code == 404
+
+
+# --- Vocabulário (guia "Sinais que eu reconheço") ------------------------------------------------------
+
+import unicodedata  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from src.module.signs.vocabulario import AVATAR_ESPECIAIS, no_avatar  # noqa: E402
+
+_MACA_NFD = unicodedata.normalize("NFD", "MAÇÃ")
+_BUNDLES = {"AMOR": "AMOR", "BOM": "BOM", "DIA": "DIA", "I": "I", "A": "A", "MAÇÃ": _MACA_NFD}
+
+
+@pytest.fixture
+async def vocab_app(auth_app):
+    modelo = SimpleNamespace(classes=("AMOR", "BOM-DIA", "IA", "MAÇÃ", "SEM_AVATAR", "_NENHUM"), nenhum="_NENHUM")
+    auth_app.state.models = ModelRegistry(
+        whisper=None, translator=None, neural_enabled=False, bundle_index=dict(_BUNDLES), signs=modelo
+    )
+    return auth_app
+
+
+@requires_db
+async def test_vocabulario_lista_os_sinais_e_a_forma_no_avatar(vocab_app):
+    from tests.auth_support import active_user
+
+    async with make_client(vocab_app) as http:
+        await active_user(http, vocab_app)
+        r = await http.get("/signs/vocabulario")
+    assert r.status_code == 200, r.text
+    assert r.headers["Cache-Control"] == "no-store"
+    assert r.json() == {
+        "sinais": [
+            {"nome": "AMOR", "avatar": ["AMOR"]},
+            {"nome": "BOM-DIA", "avatar": ["BOM", "DIA"]},
+            {"nome": "IA", "avatar": ["I", "A"]},
+            {"nome": "MAÇÃ", "avatar": [_MACA_NFD]},
+            {"nome": "SEM_AVATAR", "avatar": None},
+        ]
+    }
+
+
+@requires_db
+async def test_vocabulario_exige_login_e_modelo(vocab_app):
+    from tests.auth_support import active_user
+
+    async with make_client(vocab_app) as http:
+        assert (await http.get("/signs/vocabulario")).status_code == 401
+        await active_user(http, vocab_app)
+        vocab_app.state.models = ModelRegistry(whisper=None, translator=None, neural_enabled=False)
+        assert (await http.get("/signs/vocabulario")).status_code == 503
+
+
+@requires_db
+async def test_vocabulario_tem_rate_limit(vocab_app):
+    from src.core.rate_limit import RateLimiter
+    from tests.auth_support import active_user
+
+    vocab_app.state.rate_limiter = RateLimiter("async+memory://", "1000/minute")
+    vocab_app.state.settings = vocab_app.state.settings.model_copy(update={"SIGNS_VOCAB_RATE_LIMIT": "2/minute"})
+    async with make_client(vocab_app) as http:
+        await active_user(http, vocab_app)
+        codigos = [(await http.get("/signs/vocabulario")).status_code for _ in range(3)]
+    assert codigos == [200, 200, 429]
+
+
+def test_mapa_do_avatar_usa_so_nomes_do_manifesto():
+    assert no_avatar("BOM-DIA", {"BOM": "BOM"}) is None  # falta DIA: sem forma no avatar
+    assert no_avatar("CASA", {}) is None
+    # Os dois sinais com mapa fixo existem no manifesto versionado de verdade.
+    indice = registry.load_bundle_index()
+    for nome, tokens in AVATAR_ESPECIAIS.items():
+        assert no_avatar(nome, indice) == tokens

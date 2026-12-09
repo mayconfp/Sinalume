@@ -8,7 +8,7 @@ O corpo só é lido depois da autenticação e do CSRF. O limite de bytes é do 
 from fastapi import APIRouter, Request, Response, WebSocket
 
 from src.deps import CsrfDep, LiveUserDep, LoggedUserDep, SignsLiveServiceDep, SignsServiceDep
-from src.module.signs.schemas import ClassificacaoOut
+from src.module.signs.schemas import ClassificacaoOut, VocabularioOut
 
 router = APIRouter(prefix="/signs", tags=["signs"])
 
@@ -28,6 +28,11 @@ PESOS_RESPONSE = {
 @router.get("/pesos", response_class=Response, responses=PESOS_RESPONSE)
 async def pesos(logged: LoggedUserDep, service: SignsServiceDep) -> Response:
     return Response(await service.pesos(logged.ctx.user_id), media_type="application/octet-stream")
+
+
+@router.get("/vocabulario", response_model=VocabularioOut)
+async def vocabulario(logged: LoggedUserDep, service: SignsServiceDep) -> VocabularioOut:
+    return await service.vocabulario(logged.ctx.user_id)
 
 
 @router.post("/classificar", response_model=ClassificacaoOut, openapi_extra=TENSOR_BODY)

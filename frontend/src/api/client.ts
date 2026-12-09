@@ -1,6 +1,6 @@
 /**
  * Cliente da API (fetch próprio). Regras (docs/architecture.md e 8.6):
- * - só caminhos internos /auth, /speech, /gloss, /signs, /translation, /tts e /rooms: cookies e X-CSRF-Token nunca vão para outra origem;
+ * - só caminhos internos /auth, /speech, /gloss, /signs, /translation, /assistente, /tts e /rooms: cookies e X-CSRF-Token nunca vão para outra origem;
  * - credentials "same-origin", redirect "error", timeout e cancelamento;
  * - X-CSRF-Token em todo método que altera estado;
  * - refresh serializado: um só por aba e, entre abas, dentro de um Web Lock (o backend trata dois
@@ -11,7 +11,7 @@ import type { z } from "../lib/zod";
 
 export const CSRF_COOKIE = "__Host-sl_csrf";
 export const CSRF_HEADER = "X-CSRF-Token";
-const ALLOWED_PREFIXES = ["/auth/", "/speech/", "/gloss/", "/signs/", "/translation/", "/tts/", "/rooms/"] as const;
+const ALLOWED_PREFIXES = ["/auth/", "/speech/", "/gloss/", "/signs/", "/translation/", "/assistente/", "/tts/", "/rooms/"] as const;
 // Coleções sem a barra final (POST /rooms cria uma chamada).
 const EXACT_PATHS = new Set(["/rooms"]);
 const NO_REFRESH = new Set(["/auth/login", "/auth/login/mfa", "/auth/register", "/auth/refresh", "/auth/verify-email"]);

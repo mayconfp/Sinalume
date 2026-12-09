@@ -16,6 +16,7 @@ export type Contexto =
   | "trocar_senha"
   | "apagar_conta"
   | "exportar"
+  | "assistente"
   | "geral";
 
 function minutos(segundos: number): string {
@@ -36,6 +37,7 @@ export function mensagemDeErro(error: unknown, contexto: Contexto = "geral"): st
         : "Muitas tentativas seguidas. Espere um pouco e tente de novo.";
     case "indisponivel":
       if (contexto === "chamada") return "A chamada está indisponível agora. Tente de novo mais tarde.";
+      if (contexto === "assistente") return "O assistente não conseguiu responder agora. Tente de novo em instantes.";
       return "O serviço está ocupado agora. Tente de novo em alguns segundos.";
     case "nao_autenticado":
       if (contexto === "entrar") return "E-mail ou senha incorretos.";
@@ -56,6 +58,9 @@ export function mensagemDeErro(error: unknown, contexto: Contexto = "geral"): st
       if (contexto === "codigo") return "Digite os 6 números do aplicativo ou um código de recuperação.";
       if (contexto === "seguranca") return "Senha ou código não aceitos. Confira e tente de novo.";
       if (contexto === "chamada") return "Convite inválido ou vencido. Peça um link novo a quem convidou.";
+      if (contexto === "assistente") {
+        return "Pergunta não aceita. Não envie dados pessoais (CPF, telefone, e-mail) e use até 500 caracteres.";
+      }
       if (contexto === "trocar_senha") {
         return "Senha não trocada. Confira a senha atual e o código, se pedido. A nova precisa ter 12 caracteres ou mais e não pode ser comum nem igual ao e-mail.";
       }

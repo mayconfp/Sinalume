@@ -14,6 +14,7 @@ import { Falar } from "./screens/Falar";
 import { Privacidade } from "./screens/Privacidade";
 import { RedefinirSenha } from "./screens/RedefinirSenha";
 import { Seguranca } from "./screens/Seguranca";
+import { Sinais } from "./screens/Sinais";
 import { Sinalizar } from "./screens/Sinalizar";
 import { Sobre } from "./screens/Sobre";
 import { Termos } from "./screens/Termos";
@@ -53,6 +54,14 @@ export function App() {
             element={
               <RotaProtegida>
                 <Sinalizar />
+              </RotaProtegida>
+            }
+          />
+          <Route
+            path={ROTAS.sinais}
+            element={
+              <RotaProtegida>
+                <Sinais />
               </RotaProtegida>
             }
           />

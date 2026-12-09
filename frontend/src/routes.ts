@@ -10,6 +10,7 @@ export const ROTAS = {
   conversa: "/conversa",
   falar: "/falar",
   sinalizar: "/sinalizar",
+  sinais: "/sinais",
   termos: "/termos",
   privacidade: "/privacidade",
   creditos: "/creditos",

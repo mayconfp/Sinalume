@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe("caminhos", () => {
-  it.each(["/auth/me", "/speech/gloss", "/gloss/translate", "/signs/classificar", "/translation/sentence", "/tts/speak", "/rooms/invites/accept", "/rooms"])("aceita %s", (path) => {
+  it.each(["/auth/me", "/speech/gloss", "/gloss/translate", "/signs/classificar", "/translation/sentence", "/assistente/perguntar", "/tts/speak", "/rooms/invites/accept", "/rooms"])("aceita %s", (path) => {
     expect(() => {
       assertInternalPath(path);
     }).not.toThrow();

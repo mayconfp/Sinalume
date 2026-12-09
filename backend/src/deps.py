@@ -5,6 +5,7 @@
 - CurrentUserDep: cookie de access → JWT (HS256 fixo, iss/aud/exp) → denylist do sid. Sem banco.
 - LoggedUserDep: CurrentUserDep + a conta carregada com RLS (ativa e não excluída).
 - LlmClientDep / TranslationServiceDep: o cliente do LLM criado no lifespan (None se desligado).
+- AssistantEngineDep / AssistantServiceDep: o motor do assistente (Agno) criado no lifespan (None se desligado).
 - LiveKitDep / RoomsServiceDep: o acesso ao LiveKit criado no lifespan (None sem LIVEKIT_URL).
 - CsrfDep: double submit ligado ao sid. OriginDep: CSRF de login (Origin/Referer no CORS).
 - require_role(...): 403 se o papel não bater.
@@ -44,6 +45,8 @@ from src.module.rooms.service import RoomsService
 from src.module.signs.service import SignsLiveService, SignsService, UsuarioAoVivo
 from src.module.speech.remote import RemoteTranscriber
 from src.module.speech.service import SpeechService
+from src.module.assistant.agent import MotorDoAssistente
+from src.module.assistant.service import AssistantService
 from src.module.translation.llm import LlmClient
 from src.module.tts.service import TtsService
 from src.module.translation.service import TranslationService
@@ -196,6 +199,37 @@ def get_translation_service(
 
 
 TranslationServiceDep = Annotated[TranslationService, Depends(get_translation_service)]
+
+
+def get_assistant_engine(request: Request) -> MotorDoAssistente | None:
+    """None com o assistente desligado (ASSISTANT_ENABLED=false ou sem LLM): o service responde 503."""
+    return getattr(request.app.state, "assistant", None)
+
+
+AssistantEngineDep = Annotated[MotorDoAssistente | None, Depends(get_assistant_engine)]
+
+
+def get_assistant_service(
+    request: Request,
+    settings: SettingsDep,
+    motor: AssistantEngineDep,
+    kv: KeyValueDep,
+    limiter: RateLimiterDep,
+    executor: MLExecutorDep,
+) -> AssistantService:
+    models = getattr(request.app.state, "models", None)
+    return AssistantService(
+        settings=settings,
+        motor=motor,
+        models=models,
+        kv=kv,
+        limiter=limiter,
+        executor=executor,
+        ip=client_ip(request),
+    )
+
+
+AssistantServiceDep = Annotated[AssistantService, Depends(get_assistant_service)]
 
 
 def get_livekit(request: Request) -> LiveKitGateway | None:

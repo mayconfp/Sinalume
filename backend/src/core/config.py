@@ -151,6 +151,8 @@ class Settings(BaseSettings):
     # tensor para POST /signs/classificar, como antes.
     SIGNS_BROWSER_ENABLED: bool = True
     SIGNS_WEIGHTS_RATE_LIMIT: str = Field(default="20/hour", max_length=64)
+    # Guia "Sinais que eu reconheço": a lista dos sinais do modelo e como o avatar mostra cada um.
+    SIGNS_VOCAB_RATE_LIMIT: str = Field(default="30/minute", max_length=64)
     # Extração no servidor quando o aparelho está lento (docs/balanceamento.md): WebSocket /signs/ao-vivo.
     # A imagem fica só na memória durante o quadro. Cada sessão ocupa os modelos dela e CPU: o limite é por
     # processo da API. Desligado, a página segue sempre no aparelho.
@@ -187,6 +189,22 @@ class Settings(BaseSettings):
     LLM_GLOBAL_DAILY_TOKENS: int = Field(default=2_000_000, ge=10_000, le=1_000_000_000)
     TRANSLATION_RATE_LIMIT: str = Field(default="20/minute", max_length=64)
 
+    # assistant/ (ajuda com sinais, com Agno; docs/adr/011-assistente-com-agno.md). Usa a LLM_API_KEY.
+    # Desligado, a rota responde 503. Tetos de gasto separados dos da tradução.
+    ASSISTANT_ENABLED: bool = False
+    ASSISTANT_MODEL: str = Field(default="", max_length=64)
+    ASSISTANT_TIMEOUT_SECONDS: float = Field(default=15.0, ge=2.0, le=20.0)
+    ASSISTANT_MAX_TOKENS: int = Field(default=400, ge=100, le=600)
+    # Chamadas de ferramenta por pergunta; os pedidos ao modelo param em ASSISTANT_TOOL_CALL_LIMIT + 2.
+    ASSISTANT_TOOL_CALL_LIMIT: int = Field(default=3, ge=1, le=5)
+    ASSISTANT_USER_DAILY_TOKENS: int = Field(default=50_000, ge=1_000, le=10_000_000)
+    ASSISTANT_GLOBAL_DAILY_TOKENS: int = Field(default=1_000_000, ge=10_000, le=1_000_000_000)
+    ASSISTANT_RATE_LIMIT: str = Field(default="10/minute", max_length=64)
+    # Classificador local de injeção (Llama Prompt Guard 2, ONNX; docs/assistente.md). Obrigatório em
+    # produção com o assistente ligado. Probabilidade de "malicioso" a partir da qual a pergunta é barrada.
+    ASSISTANT_PROMPT_GUARD_ENABLED: bool = False
+    ASSISTANT_PROMPT_GUARD_THRESHOLD: float = Field(default=0.5, ge=0.05, le=0.99)
+
     # rooms/ (videochamada com convite; docs/architecture.md). Sem LIVEKIT_URL, as rotas respondem 503.
     LIVEKIT_URL: str | None = Field(default=None, max_length=200)
     LIVEKIT_API_KEY: str = Field(default="", max_length=128)
@@ -203,6 +221,7 @@ class Settings(BaseSettings):
     PIPER_MODEL_DIR: Path = BACKEND_DIR / "models" / "piper-pt_BR-faber-medium"
     # Modelos do MediaPipe (.task) servidos ao navegador junto com o build (src/web/frontend.py)
     MEDIAPIPE_MODEL_DIR: Path = BACKEND_DIR / "models" / "mediapipe"
+    PROMPT_GUARD_MODEL_DIR: Path = BACKEND_DIR / "models" / "prompt-guard-2-86m"
 
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod
@@ -321,10 +340,12 @@ class Settings(BaseSettings):
         "SPEECH_RATE_LIMIT",
         "GLOSS_RATE_LIMIT",
         "TRANSLATION_RATE_LIMIT",
+        "ASSISTANT_RATE_LIMIT",
         "TTS_RATE_LIMIT",
         "SIGNS_RATE_LIMIT",
         "SIGNS_HOURLY_LIMIT",
         "SIGNS_WEIGHTS_RATE_LIMIT",
+        "SIGNS_VOCAB_RATE_LIMIT",
         "SIGNS_LIVE_RATE_LIMIT",
         "ROOMS_RATE_LIMIT",
         "ROOMS_ACCEPT_RATE_LIMIT",
@@ -417,6 +438,20 @@ def _llm_problems(settings: Settings) -> list[str]:
     return problems
 
 
+def _assistant_problems(settings: Settings) -> list[str]:
+    """Só com o assistente ligado: ele usa o provedor e a chave do LLM."""
+    if not settings.ASSISTANT_ENABLED:
+        return []
+    problems = []
+    if settings.LLM_PROVIDER is None:
+        problems.append("ASSISTANT_ENABLED=true exige LLM_PROVIDER e LLM_API_KEY")
+    if not settings.ASSISTANT_MODEL:
+        problems.append("ASSISTANT_MODEL: obrigatório com ASSISTANT_ENABLED=true")
+    if settings.is_production and not settings.ASSISTANT_PROMPT_GUARD_ENABLED:
+        problems.append("ASSISTANT_PROMPT_GUARD_ENABLED: em produção, obrigatório com o assistente ligado")
+    return problems
+
+
 def _transcription_problems(settings: Settings) -> list[str]:
     """Só no modo groq. A mensagem nunca tem a chave."""
     if settings.TRANSCRIPTION_PROVIDER != "groq":
@@ -469,6 +504,7 @@ def validate_critical_secrets(settings: Settings) -> None:
         problems.append("GLOSS_DEFAULT_MODE=neural exige VLIBRAS_NEURAL_ENABLED=true (modelo neural carregado)")
 
     problems.extend(_llm_problems(settings))
+    problems.extend(_assistant_problems(settings))
     problems.extend(_livekit_problems(settings))
     problems.extend(_transcription_problems(settings))
 
