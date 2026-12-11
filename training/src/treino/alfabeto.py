@@ -92,6 +92,8 @@ class FonteAlfabeto:
     """Se dada, só os arquivos dentro de uma pasta com esse nome (ex.: as fotos originais, sem as aumentadas)."""
     so_local: bool = False
     """Licença que permite treinar aqui, mas não publicar os pesos sem análise (ex.: GPL, copyleft)."""
+    um_por_original: bool = False
+    """Export do Roboflow com aumento: fica só a primeira cópia de cada foto original (nome antes de `.rf.`)."""
 
 
 FONTES_ALFABETO = {
@@ -154,6 +156,43 @@ FONTES_ALFABETO = {
         "Pontos do MediaPipe, 1000 quadros seguidos por letra (uma sessão); H, J, K, X e Z só com a forma da "
         "mão, sem o movimento. GPL-3.0: só treino local; pesos com ela não são publicados sem análise.",
         so_local=True,
+    ),
+    "rf_libras_unificado": FonteAlfabeto(
+        "libras-unificado (Roboflow Universe, MELs Workspace), versão 1",
+        "CC-BY-4.0",
+        "https://universe.roboflow.com/mel-cabral-fiore-brito/libras-unificado/dataset/1",
+        "roboflow-libras-unificado/dataset.zip",
+        "coco",
+        "Quadros de vídeos de webcam, esticados para 640×640, com 3 cópias aumentadas de cada (só a primeira "
+        "entra). Pode repetir fotos de outros projetos do Roboflow.",
+        um_por_original=True,
+    ),
+    "rf_daniel": FonteAlfabeto(
+        "Alfabeto (Roboflow Universe, Daniel), versão 2",
+        "CC0-1.0",
+        "https://universe.roboflow.com/daniel-8hh9e/alfabeto-gm5a7/dataset/2",
+        "roboflow-daniel/dataset.zip",
+        "coco",
+        "Fotos 640×640 esticadas; 15 por letra, com H, K e X só na forma da mão.",
+        um_por_original=True,
+    ),
+    "rf_libras_vgdbu": FonteAlfabeto(
+        "libras-project (Roboflow Universe, Libras), versão 5",
+        "CC-BY-4.0",
+        "https://universe.roboflow.com/libras-vgdbu/libras-project-nkd5g/dataset/5",
+        "roboflow-libras-vgdbu/dataset.zip",
+        "coco",
+        "Fotos pequenas com cópias aumentadas (só a primeira entra); letras paradas e Y.",
+        um_por_original=True,
+    ),
+    "rf_libra_project": FonteAlfabeto(
+        "Libras project (Roboflow Universe, libra project), versão 1",
+        "CC-BY-4.0",
+        "https://universe.roboflow.com/libra-project/libras-project/dataset/1",
+        "roboflow-libra-project/dataset.zip",
+        "coco",
+        "A versão publicada tem só A e B (79 fotos).",
+        um_por_original=True,
     ),
 }
 
@@ -364,10 +403,16 @@ def _imagens_rotuladas_pastas(nomes: dict[str, zipfile.ZipInfo], res: Resultado)
         yield nome, letra, particao
 
 
+def original_do_roboflow(arquivo: str) -> str:
+    """`foto_jpg.rf.<hash>.jpg` → `foto_jpg`: as cópias aumentadas de uma foto têm o mesmo começo."""
+    return arquivo.partition(".rf.")[0]
+
+
 def _imagens_rotuladas_coco(
-    z: zipfile.ZipFile, nomes: dict[str, zipfile.ZipInfo], res: Resultado
+    z: zipfile.ZipFile, nomes: dict[str, zipfile.ZipInfo], res: Resultado, um_por_original: bool = False
 ) -> Iterator[tuple[str, str, str]]:
     """(membro, letra, partição) do export COCO do Roboflow: `<partição>/_annotations.coco.json`."""
+    vistos: set[str] = set()
     for particao in PARTICOES:
         info = nomes.get(f"{particao}/_annotations.coco.json")
         if info is None:
@@ -393,6 +438,12 @@ def _imagens_rotuladas_coco(
             if len(letras) != 1 or None in letras:
                 res.ignorados["rotulo_ausente_ou_ambiguo"] += 1
                 continue
+            if um_por_original:
+                original = original_do_roboflow(arquivo)
+                if original in vistos:
+                    res.ignorados["copia_aumentada"] += 1
+                    continue
+                vistos.add(original)
             yield membro, letras.pop(), particao
 
 
@@ -402,7 +453,7 @@ def extrair_imagens(z: zipfile.ZipFile, fonte: FonteAlfabeto, detector: Detector
     if fonte.pasta:
         nomes = {n: i for n, i in nomes.items() if fonte.pasta in PurePosixPath(n).parts[:-1]}
     if fonte.formato == "coco":
-        rotuladas = list(_imagens_rotuladas_coco(z, nomes, res))
+        rotuladas = list(_imagens_rotuladas_coco(z, nomes, res, fonte.um_por_original))
     else:
         rotuladas = list(_imagens_rotuladas_pastas(nomes, res))
     for n, (membro, letra, particao) in enumerate(rotuladas, 1):

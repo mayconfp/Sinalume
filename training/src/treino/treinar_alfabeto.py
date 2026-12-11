@@ -35,8 +35,12 @@ from treino.mao import N_ATRIBUTOS_MAO, VERSAO_MAO, MaoInvalida, aumentar, espel
 
 CLASSES = tuple(letra for letra in LETRAS if letra != "Ç")
 """A–Z. O Ç não tem classe: é a forma do C com movimento."""
-FONTES_TREINO = ("elainesilva", "gabrielbraga", "larissa", "gabiru420", "benchmarking", "librasign")
-"""Fontes com licença explícita e pontos com z. O VisuAll (só x e y) fica para as regras de movimento."""
+FONTES_TREINO = (
+    "elainesilva", "gabrielbraga", "larissa", "gabiru420", "benchmarking", "librasign",
+    "rf_libras_unificado", "rf_libras_vgdbu",
+)  # fmt: skip
+"""Fontes com licença explícita e pontos com z. O VisuAll (só x e y) fica para as regras de movimento. O
+rf_daniel e o rf_libra_project ficam fora: fotos fechadas na mão, quase sem detecção (42 e 1 amostras)."""
 PROPORCAO_PADRAO = {"gabiru420": 4 / 3, "librasign": 4 / 3}
 """Proporção suposta das fontes de pontos prontos, que não informam a imagem (webcam 4:3). O aumento com
 x esticado cobre o erro dessa suposição."""
@@ -74,15 +78,18 @@ def carregar(base: Path, fontes: tuple[str, ...] = FONTES_TREINO) -> Dados:
 
 
 def pesos_amostras(dados: Dados) -> np.ndarray:
-    """Cada fonte soma o mesmo e, dentro dela, cada letra presente também."""
+    """Cada letra soma o mesmo e, dentro dela, cada fonte que tem a letra também.
+
+    Assim uma fonte com poucas letras (ex.: só A e B) não infla essas letras, e uma fonte com muitas
+    amostras de uma letra não abafa as outras fontes dela."""
     w = np.zeros(len(dados.y), dtype=np.float64)
-    fontes = np.unique(dados.fonte)
-    for f in fontes:
-        na_fonte = dados.fonte == f
-        letras = np.unique(dados.y[na_fonte])
-        for c in letras:
-            sel = na_fonte & (dados.y == c)
-            w[sel] = 1.0 / (len(fontes) * len(letras) * sel.sum())
+    letras = np.unique(dados.y)
+    for c in letras:
+        da_letra = dados.y == c
+        fontes = np.unique(dados.fonte[da_letra])
+        for f in fontes:
+            sel = da_letra & (dados.fonte == f)
+            w[sel] = 1.0 / (len(letras) * len(fontes) * sel.sum())
     return w / w.sum()
 
 

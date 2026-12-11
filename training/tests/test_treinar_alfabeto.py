@@ -44,7 +44,7 @@ def escrever_fonte(base, chave, n_por_letra, letras=T.CLASSES, seed=0, proporcao
     manifesto_path.write_text(json.dumps(manifesto), encoding="utf-8")
 
 
-def test_pesos_iguais_por_fonte_e_letra():
+def test_pesos_iguais_por_letra_e_por_fonte_dentro_da_letra():
     d = T.Dados(
         x=np.zeros((7, 63), np.float32),
         y=np.array([0, 0, 0, 0, 1, 0, 1]),
@@ -52,8 +52,16 @@ def test_pesos_iguais_por_fonte_e_letra():
     )
     w = T.pesos_amostras(d)
     assert np.isclose(w.sum(), 1)
-    assert np.isclose(w[d.fonte == "a"].sum(), 0.5) and np.isclose(w[d.fonte == "b"].sum(), 0.5)
-    assert np.isclose(w[:4].sum(), w[4])  # a letra com 4 amostras pesa o mesmo que a com 1
+    assert np.isclose(w[d.y == 0].sum(), 0.5) and np.isclose(w[d.y == 1].sum(), 0.5)
+    assert np.isclose(w[:4].sum(), w[5])  # na letra 0, a fonte com 4 amostras pesa o mesmo que a com 1
+
+
+def test_fonte_com_poucas_letras_nao_infla_essas_letras():
+    y = np.array([*range(26), *range(26), 0, 1])
+    fonte = np.array(["a"] * 26 + ["b"] * 26 + ["pequena"] * 2)
+    w = T.pesos_amostras(T.Dados(np.zeros((len(y), 63), np.float32), y, fonte))
+    por_letra = np.bincount(y, weights=w)
+    assert np.allclose(por_letra, 1 / 26)
 
 
 def test_carrega_e_normaliza_com_proporcao_padrao(base):

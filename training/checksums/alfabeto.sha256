@@ -1,5 +1,5 @@
 # Fontes do alfabeto manual (treino/alfabeto.py): SHA-256, tamanho em bytes e caminho em SINALUME_DATA_DIR/alfabeto.
-# Calculados no download (2026-12-09). Licenças e registros em FONTES_ALFABETO.
+# Calculados no download (2026-12-09; os do Roboflow novos em 2026-12-11). Licenças e registros em FONTES_ALFABETO.
 eab838051fbb492b7e530661432e943a73035faffed6c592be37ec7f4d649012  62198242  roboflow-elainesilva/dataset.zip
 5e684dc96a8f575cf34a988dec9ba0192443e47f8c13ed50df7c90dfd49f6ee4  77933919  gabrielbraga2536/dataset.zip
 a311dc6d18401efd0943590448d8b01c68014e31e975e4f936e580502ff6dca0  30373898  larissadesouzacosta/dataset.zip
@@ -7,3 +7,7 @@ c9fd3f32efac8c2ee0454b69e580c4cc7ac8a166a43121db28289931d5fc8d42  11361104  gabi
 83b6ca2c9460a38fe05f0f6bff9b4a421411290cd53ba8673fa5be21585ead51  10570128  visuall/repo.zip
 d0382e183494f5d5dc827c5413e73076866c51853c04e03e42ea80698f66891f  1134893179  benchmarking-libras/repo.zip
 f1ca1f53d47bbba99b64c6f5815f740a200b354a6ddf7f939f6b78655313b8dd  14498078  librasign/dataset.zip
+503bd2b1ceccac5b52630a8f41b18653b500dbf8d73f4b84276129961f34b19d  332350766  roboflow-libras-unificado/dataset.zip
+00222f896cb1e16a93348edec93bc7c62226eec65afd252ce3d95c6009813320  8302557  roboflow-daniel/dataset.zip
+1b9e4ea9ee5e712ce7aa227101ea28a4879e3acd2c4fca9333d4d84720e51541  1193049  roboflow-libras-vgdbu/dataset.zip
+229d47cb58ff74ae54f6d65e9f4d043d14e87d588d7eb1f86b90ab84b396d276  2641983  roboflow-libra-project/dataset.zip

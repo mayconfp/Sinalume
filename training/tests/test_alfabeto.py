@@ -167,6 +167,31 @@ def test_coco_do_roboflow(base):
     assert info["ignorados"] == {"rotulo_ausente_ou_ambiguo": 2}  # duas letras numa imagem; sem anotação
 
 
+def test_coco_aumentado_fica_uma_copia_por_original(base):
+    cats = [{"id": 1, "name": "B"}]
+    nomes = ["f1_jpg.rf.aaa.jpg", "f1_jpg.rf.bbb.jpg", "f2_jpg.rf.ccc.jpg", "f1_jpg.rf.ddd.jpg"]
+    arquivos = {
+        "train/_annotations.coco.json": json.dumps(
+            {
+                "categories": cats,
+                "images": [{"id": i, "file_name": n} for i, n in enumerate(nomes[:3])],
+                "annotations": [{"image_id": i, "category_id": 1} for i in range(3)],
+            }
+        ).encode(),
+        # A mesma foto original também na validação: conta como cópia (não vaza entre partições).
+        "valid/_annotations.coco.json": json.dumps(
+            {"categories": cats, "images": [{"id": 0, "file_name": nomes[3]}], "annotations": [{"image_id": 0, "category_id": 1}]}
+        ).encode(),
+        **{f"train/{n}": jpeg() for n in nomes[:3]},
+        f"valid/{nomes[3]}": jpeg(),
+    }
+    info = extrair(base, "rf_daniel", arquivos)
+    assert info["por_letra"] == {"B": [2, 2]}
+    assert info["ignorados"] == {"copia_aumentada": 2}
+    assert A.original_do_roboflow("x_jpg.rf.123.jpg") == "x_jpg"
+    assert A.original_do_roboflow("sem_marca.jpg") == "sem_marca.jpg"
+
+
 def test_csv_de_pontos_prontos(base):
     def linha(letra, valores):
         return ",".join([letra, *map(str, valores)])
@@ -237,7 +262,7 @@ def test_fontes_registradas():
     for f in A.FONTES_ALFABETO.values():
         assert f.arquivo in esperados and len(esperados[f.arquivo].digest) == 64
         assert f.registro.startswith("https://")
-        assert f.licenca in {"CC-BY-4.0", "MIT", "Apache-2.0", "ODbL-1.0", "GPL-3.0"}  # sem NC, ND nem desconhecida
+        assert f.licenca in {"CC-BY-4.0", "CC0-1.0", "MIT", "Apache-2.0", "ODbL-1.0", "GPL-3.0"}  # sem NC, ND nem desconhecida
         assert f.so_local == f.licenca.startswith("GPL")  # copyleft: só treino local
     assert not A.LETRAS_COM_MOVIMENTO - set(A.LETRAS) and len(A.LETRAS) == 27
 
