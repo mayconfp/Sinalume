@@ -21,7 +21,8 @@ da outra, e os sinais, de volta, viram texto.
   - Antes do modelo: dados pessoais barrados no servidor, um classificador de prompt injection rodando
     localmente (Llama Prompt Guard 2 em ONNX) e a moderação da OpenAI.
   - Teto de chamadas e de gasto, e cada sinal da resposta conferido no servidor.
-  - Detalhes em [docs/assistente.md](docs/assistente.md).
+  - Como funciona: [seção do assistente](#assistente-do-guia-de-sinais) e
+    [docs/assistente.md](docs/assistente.md).
 - **Videochamada com legendas** da fala e dos sinais, pelo LiveKit.
 - **Segurança como regra:** CSP com nonce e Trusted Types, RLS no PostgreSQL, MFA, rate limit no Redis e
   um teste que confere o documento de segurança contra o código.
@@ -45,7 +46,7 @@ real, ainda não tem uma solução madura. É aí que o Sinalume quer chegar.
 | **Sinalizar** | Você sinaliza na câmera, o Sinalume reconhece cada sinal, monta a frase em português e pode lê-la em voz alta. |
 | **Conversa** | Os dois lados num aparelho só: uma pessoa fala, a outra sinaliza, uma vez de cada. |
 | **Chamada** | Videochamada entre duas pessoas por link de convite, com legendas da fala e dos sinais dentro da chamada. |
-| **Sinais** | Lista os sinais que a câmera reconhece e mostra cada um no avatar. Um assistente responde dúvidas ("tem o sinal de casa?") e mostra o sinal no avatar (desligado por padrão). |
+| **Sinais** | Lista os sinais que a câmera reconhece e mostra cada um no avatar. Um [assistente de IA](#assistente-do-guia-de-sinais) responde dúvidas ("tem o sinal de casa?") e mostra o sinal no avatar (desligado por padrão). |
 | **Conta** | Senha, verificação em duas etapas (MFA), aparelhos conectados, baixar os próprios dados e apagar a conta. |
 
 Nada da conversa fica guardado: o áudio é transcrito na memória e descartado, e a imagem da câmera nunca é
@@ -84,6 +85,84 @@ Celular mais simples nem sempre dá conta. Por isso o Sinalume mede o próprio a
 A troca não muda o resultado: medido em 2.385 quadros, a diferença entre extrair no aparelho e no
 servidor ficou menor que a diferença entre a GPU e a CPU do próprio aparelho. Detalhes em
 [docs/balanceamento.md](docs/balanceamento.md).
+
+### Assistente do guia de sinais
+
+Na tela **Sinais**, a pessoa pode perguntar em português, com as próprias palavras, em vez de procurar
+numa lista. É um agente de IA feito com o [Agno](https://github.com/agno-agi/agno), com **tool calling**:
+o modelo não responde de memória, ele consulta os dados do próprio Sinalume e responde em até 3 frases,
+e os sinais da resposta aparecem no avatar.
+
+| Pergunta | O que ele faz |
+| --- | --- |
+| "Quais sinais a câmera reconhece?" | consulta a lista do modelo carregado e responde |
+| "Como faço o sinal de amor?" | acha AMOR e mostra no avatar, com o selo "a câmera reconhece" |
+| "Tem o sinal de casa?" | busca no vocabulário do avatar: o avatar mostra, mas a câmera ainda não reconhece |
+| "Por que ele não entendeu meu sinal?" | consulta a ajuda (luz, enquadramento, um sinal por vez) |
+| "Qual a capital da França?" | responde com a mensagem fixa de fora do tema |
+
+**Como o tool calling funciona.** O modelo recebe a pergunta e a descrição de cada ferramenta (nome, para
+que serve e o schema dos argumentos). Quando precisa de um dado, em vez de texto ele devolve um pedido de
+chamada, por exemplo `buscar_sinal_no_avatar {"termo": "casa"}`. O servidor confere os argumentos, executa
+a ferramenta e devolve o resultado ao modelo, que responde ou pede outra. O Agno faz esse laço; o servidor
+decide o que cada passo pode fazer. Uma pergunta leva de 1 a 3 pedidos ao modelo.
+
+```mermaid
+sequenceDiagram
+    participant P as Pessoa (tela Sinais)
+    participant S as Servidor
+    participant A as Agente (Agno)
+    participant M as LLM
+    participant T as Ferramentas (só leitura)
+    P->>S: pergunta
+    S->>S: camadas de proteção (abaixo)
+    S->>A: agente novo, sem histórico
+    A->>M: instruções + pergunta + schemas das ferramentas
+    M-->>A: pede buscar_sinal_no_avatar {"termo": "casa"}
+    A->>T: argumentos conferidos
+    T-->>A: nomes exatos encontrados (como dado)
+    A->>M: resultado da ferramenta
+    M-->>A: resposta estruturada {resposta, sinais}
+    A-->>S: saída
+    S->>S: confere texto e cada sinal
+    S-->>P: resposta + sinais no avatar
+```
+
+**As ferramentas** formam uma lista fechada, e todas só leem dados que já estão na memória do servidor:
+nenhuma grava em banco ou disco, chama a rede ou executa código.
+
+| Ferramenta | O que faz | Limite |
+| --- | --- | --- |
+| `listar_sinais_reconhecidos` | devolve os sinais que o modelo de câmera carregado reconhece | sem argumentos |
+| `buscar_sinal_no_avatar` | procura uma palavra entre os sinais que o avatar do VLibras sabe mostrar | termo de até 40 caracteres, até 10 resultados |
+| `consultar_ajuda` | devolve o texto de ajuda de um tema (enquadramento, luz, vocabulário, privacidade...) | só 6 temas fixos |
+
+**Como a busca acha o sinal.** O termo vira uma chave sem acento e em maiúsculas ("maçã" → `MACA`), com os
+espaços trocados por `_`, e é conferido pelo alfabeto da glosa (qualquer outro caractere é recusado). A
+busca é binária, sem regex, num índice ordenado do vocabulário do avatar: primeiro o nome exato, depois os
+que começam igual. Cada resultado volta com o nome exato do sinal e o selo "a câmera reconhece", que vem
+da lista do modelo de câmera, nunca do texto da IA.
+
+**Camadas de proteção**, da mais barata à que usa a rede. Se uma barra a pergunta, o modelo não é chamado;
+se uma falha, a pergunta é recusada (falha fechada):
+
+1. **Entrada e limites:** tamanho, caracteres, rate limit e teto diário de uso por pessoa.
+2. **Checagens locais**, antes de qualquer rede: dados pessoais (CPF, telefone, e-mail, cartão) e frases
+   conhecidas de prompt injection, em português e em inglês.
+3. **Classificador de injeção local:** Llama Prompt Guard 2 em ONNX, no nosso servidor, conferido por
+   SHA-256.
+4. **Moderação** da OpenAI, para conteúdo nocivo.
+5. **Execução limitada:** teto de chamadas de ferramenta, teto de pedidos ao modelo no próprio cliente
+   HTTP (que só fala com um host fixo), timeout e teto de gasto.
+6. **Saída conferida:** schema estrito, texto simples sem links nem markdown, e cada sinal conferido no
+   vocabulário do avatar (sinal inventado é descartado).
+
+**O que ele não faz, de propósito:** não participa da tradução (que continua um pipeline fixo), não vê a
+conversa nem dados de outras pessoas, não lembra perguntas anteriores e não escreve nada. Vem desligado
+por padrão, e o guia funciona normalmente sem ele.
+
+Detalhes, medidas do classificador e avaliação: [docs/assistente.md](docs/assistente.md). Por que um
+agente e por que o Agno: [docs/adr/011-assistente-com-agno.md](docs/adr/011-assistente-com-agno.md).
 
 ## Para onde vamos
 
@@ -167,9 +246,15 @@ flowchart LR
         MPS["MediaPipe no servidor (aparelho lento)"]
         CLSS["Classificar no servidor (aparelho lento)"]
         TTS["Piper: frase vira voz"]
+        subgraph assist["Assistente do guia de sinais"]
+            GUARD["Camadas de proteção: dados pessoais, Prompt Guard 2, moderação"]
+            AGENTE["Agente Agno (tool calling)"]
+            TOOLS["Ferramentas só de leitura: sinais reconhecidos, vocabulário do avatar, ajuda"]
+        end
     end
 
     LLM["LLM: glosa vira frase"]
+    LLMA["LLM do assistente"]
     LK["LiveKit: videochamada e legendas"]
 
     MIC --> STT --> GLOSA --> AVATAR
@@ -180,6 +265,10 @@ flowchart LR
     CLS --> LLM --> TELA
     TELA --> TTS --> TELA
     aparelho <-.-> LK
+    TELA -. "pergunta na tela Sinais" .-> GUARD --> AGENTE
+    AGENTE <--> LLMA
+    AGENTE <--> TOOLS
+    AGENTE -. "resposta e sinais conferidos" .-> AVATAR
 ```
 
 ### Termos
@@ -197,6 +286,7 @@ flowchart LR
 | API | Python 3.12, FastAPI, SQLAlchemy, Alembic, PostgreSQL (RLS), Redis, uv |
 | Front | React 19, Vite, TypeScript estrito, React Router, CSS Modules, Zod |
 | Voz e linguagem | faster-whisper (large-v3-turbo), vlibras-translator, LLM por API (OpenAI), Piper |
+| Agente de IA | Agno (tool calling e saída estruturada), Llama Prompt Guard 2 em ONNX Runtime, moderação da OpenAI |
 | Sinais | MediaPipe Tasks (navegador e servidor), GRU em PyTorch (treino), numpy e TypeScript (inferência) |
 | Avatar | VLibras Player (Unity WebGL) e os sinais oficiais, servidos por nós |
 | Videochamada | LiveKit |
